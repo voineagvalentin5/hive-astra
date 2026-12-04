@@ -1,174 +1,161 @@
 {
- "day": "2026-12-01",
+ "day": "2026-12-02",
  "source": "https://epic.gsfc.nasa.gov/api/natural",
  "license": "NASA EPIC imagery, public domain (NASA/NOAA DSCOVR)",
- "baked_at": "2026-12-04T08:08:41+00:00",
+ "baked_at": "2026-12-04T21:11:11+00:00",
  "frames": [
   {
-   "file": "epic_1b_20261201003633.webp",
+   "file": "epic_1b_20261202001752.webp",
    "meta": {
-    "identifier": "20261201003633",
-    "image": "epic_1b_20261201003633",
-    "date": "2026-12-01 00:31:45",
-    "centroid_coordinates": {
-     "lat": -22.214355,
-     "lon": 162.487793
-    },
-    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
-   }
-  },
-  {
-   "file": "epic_1b_20261201022436.webp",
-   "meta": {
-    "identifier": "20261201022436",
-    "image": "epic_1b_20261201022436",
-    "date": "2026-12-01 02:19:47",
-    "centroid_coordinates": {
-     "lat": -22.280273,
-     "lon": 135.483398
-    },
-    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
-   }
-  },
-  {
-   "file": "epic_1b_20261201041238.webp",
-   "meta": {
-    "identifier": "20261201041238",
-    "image": "epic_1b_20261201041238",
-    "date": "2026-12-01 04:07:50",
-    "centroid_coordinates": {
-     "lat": -22.287598,
-     "lon": 108.537598
-    },
-    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
-   }
-  },
-  {
-   "file": "epic_1b_20261201060040.webp",
-   "meta": {
-    "identifier": "20261201060040",
-    "image": "epic_1b_20261201060040",
-    "date": "2026-12-01 05:55:52",
-    "centroid_coordinates": {
-     "lat": -22.390137,
-     "lon": 81.518555
-    },
-    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
-   }
-  },
-  {
-   "file": "epic_1b_20261201074842.webp",
-   "meta": {
-    "identifier": "20261201074842",
-    "image": "epic_1b_20261201074842",
-    "date": "2026-12-01 07:43:54",
-    "centroid_coordinates": {
-     "lat": -22.368164,
-     "lon": 54.580078
-    },
-    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
-   }
-  },
-  {
-   "file": "epic_1b_20261201093645.webp",
-   "meta": {
-    "identifier": "20261201093645",
-    "image": "epic_1b_20261201093645",
-    "date": "2026-12-01 09:31:56",
-    "centroid_coordinates": {
-     "lat": -22.463379,
-     "lon": 27.561035
-    },
-    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
-   }
-  },
-  {
-   "file": "epic_1b_20261201112447.webp",
-   "meta": {
-    "identifier": "20261201112447",
-    "image": "epic_1b_20261201112447",
-    "date": "2026-12-01 11:19:58",
-    "centroid_coordinates": {
-     "lat": -22.456055,
-     "lon": 0.615234
-    },
-    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
-   }
-  },
-  {
-   "file": "epic_1b_20261201131249.webp",
-   "meta": {
-    "identifier": "20261201131249",
-    "image": "epic_1b_20261201131249",
-    "date": "2026-12-01 13:08:01",
-    "centroid_coordinates": {
-     "lat": -22.521973,
-     "lon": -26.38916
-    },
-    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
-   }
-  },
-  {
-   "file": "epic_1b_20261201150052.webp",
-   "meta": {
-    "identifier": "20261201150052",
-    "image": "epic_1b_20261201150052",
-    "date": "2026-12-01 14:56:03",
-    "centroid_coordinates": {
-     "lat": -22.543945,
-     "lon": -53.349609
-    },
-    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
-   }
-  },
-  {
-   "file": "epic_1b_20261201164855.webp",
-   "meta": {
-    "identifier": "20261201164855",
-    "image": "epic_1b_20261201164855",
-    "date": "2026-12-01 16:44:06",
-    "centroid_coordinates": {
-     "lat": -22.565918,
-     "lon": -80.310059
-    },
-    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
-   }
-  },
-  {
-   "file": "epic_1b_20261201183657.webp",
-   "meta": {
-    "identifier": "20261201183657",
-    "image": "epic_1b_20261201183657",
-    "date": "2026-12-01 18:32:08",
-    "centroid_coordinates": {
-     "lat": -22.631836,
-     "lon": -107.29248
-    },
-    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
-   }
-  },
-  {
-   "file": "epic_1b_20261201202500.webp",
-   "meta": {
-    "identifier": "20261201202500",
-    "image": "epic_1b_20261201202500",
-    "date": "2026-12-01 20:20:11",
-    "centroid_coordinates": {
-     "lat": -22.697754,
-     "lon": -134.296875
-    },
-    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
-   }
-  },
-  {
-   "file": "epic_1b_20261201221302.webp",
-   "meta": {
-    "identifier": "20261201221302",
-    "image": "epic_1b_20261201221302",
-    "date": "2026-12-01 22:08:13",
+    "identifier": "20261202001752",
+    "image": "epic_1b_20261202001752",
+    "date": "2026-12-02 00:13:03",
     "centroid_coordinates": {
      "lat": -22.719727,
-     "lon": -161.235352
+     "lon": 167.607422
+    },
+    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
+   }
+  },
+  {
+   "file": "epic_1b_20261202020554.webp",
+   "meta": {
+    "identifier": "20261202020554",
+    "image": "epic_1b_20261202020554",
+    "date": "2026-12-02 02:01:05",
+    "centroid_coordinates": {
+     "lat": -22.756348,
+     "lon": 140.632324
+    },
+    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
+   }
+  },
+  {
+   "file": "epic_1b_20261202035356.webp",
+   "meta": {
+    "identifier": "20261202035356",
+    "image": "epic_1b_20261202035356",
+    "date": "2026-12-02 03:49:08",
+    "centroid_coordinates": {
+     "lat": -22.814941,
+     "lon": 113.649902
+    },
+    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
+   }
+  },
+  {
+   "file": "epic_1b_20261202054158.webp",
+   "meta": {
+    "identifier": "20261202054158",
+    "image": "epic_1b_20261202054158",
+    "date": "2026-12-02 05:37:09",
+    "centroid_coordinates": {
+     "lat": -22.895508,
+     "lon": 86.682129
+    },
+    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
+   }
+  },
+  {
+   "file": "epic_1b_20261202073000.webp",
+   "meta": {
+    "identifier": "20261202073000",
+    "image": "epic_1b_20261202073000",
+    "date": "2026-12-02 07:25:11",
+    "centroid_coordinates": {
+     "lat": -22.895508,
+     "lon": 59.699707
+    },
+    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
+   }
+  },
+  {
+   "file": "epic_1b_20261202091802.webp",
+   "meta": {
+    "identifier": "20261202091802",
+    "image": "epic_1b_20261202091802",
+    "date": "2026-12-02 09:13:13",
+    "centroid_coordinates": {
+     "lat": -22.939453,
+     "lon": 32.76123
+    },
+    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
+   }
+  },
+  {
+   "file": "epic_1b_20261202110604.webp",
+   "meta": {
+    "identifier": "20261202110604",
+    "image": "epic_1b_20261202110604",
+    "date": "2026-12-02 11:01:16",
+    "centroid_coordinates": {
+     "lat": -23.005371,
+     "lon": 5.778809
+    },
+    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
+   }
+  },
+  {
+   "file": "epic_1b_20261202125407.webp",
+   "meta": {
+    "identifier": "20261202125407",
+    "image": "epic_1b_20261202125407",
+    "date": "2026-12-02 12:49:18",
+    "centroid_coordinates": {
+     "lat": -23.027344,
+     "lon": -21.225586
+    },
+    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
+   }
+  },
+  {
+   "file": "epic_1b_20261202144210.webp",
+   "meta": {
+    "identifier": "20261202144210",
+    "image": "epic_1b_20261202144210",
+    "date": "2026-12-02 14:37:20",
+    "centroid_coordinates": {
+     "lat": -23.034668,
+     "lon": -48.171387
+    },
+    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
+   }
+  },
+  {
+   "file": "epic_1b_20261202163012.webp",
+   "meta": {
+    "identifier": "20261202163012",
+    "image": "epic_1b_20261202163012",
+    "date": "2026-12-02 16:25:23",
+    "centroid_coordinates": {
+     "lat": -23.071289,
+     "lon": -75.168457
+    },
+    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
+   }
+  },
+  {
+   "file": "epic_1b_20261202200617.webp",
+   "meta": {
+    "identifier": "20261202200617",
+    "image": "epic_1b_20261202200617",
+    "date": "2026-12-02 20:01:28",
+    "centroid_coordinates": {
+     "lat": -23.15918,
+     "lon": -129.111328
+    },
+    "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
+   }
+  },
+  {
+   "file": "epic_1b_20261202215419.webp",
+   "meta": {
+    "identifier": "20261202215419",
+    "image": "epic_1b_20261202215419",
+    "date": "2026-12-02 21:49:30",
+    "centroid_coordinates": {
+     "lat": -23.210449,
+     "lon": -156.101074
     },
     "caption": "This image was taken by NASA's EPIC camera onboard the NOAA DSCOVR spacecraft"
    }
