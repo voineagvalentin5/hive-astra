@@ -12,6 +12,7 @@ An interactive solar-system workbench by **Codex Hive Labs LLC**. Deep graphite 
 - Time slider: ±1 year of computed motion, with a PLAY time-lapse (6 days/s in the solar system, 15 min/s in the sky view).
 - **Sky from here**: the real sky for the chosen observer location and time: 9,096 Yale BSC5 stars, the Sun, the Moon with its true phase, and the planets, under a physical Rayleigh/Mie daylight and twilight sky, with a short list of which planets are up. The Sun and Moon are drawn 3× larger than they appear.
 - Realistic bodies: NASA Blue Marble day and Black Marble night Earth with a soft terminator, city lights, ocean sun-glint and a light-scattering atmosphere (adapted from Codex Hive Labs' Skyborne web build; thickness exaggerated); atmosphere rims on Venus, Mars and the giant planets; Saturn's rings with the planet's shadow; a limb-darkened Sun with glow; real BSC5 starfield and a procedural Milky Way on the real galactic plane.
+- **Full-screen explorer**: click or tap the 3D solar system (or the Full screen button) to go full screen (Fullscreen API; a fixed full-viewport overlay on iOS Safari). Click a planet, the Sun or the Moon to fly to it and open a side drawer (bottom sheet on phones) with NASA fact-sheet values (diameter, mass, gravity, day, year, moons, average temperature), live distances from Earth and the Sun and its constellation (Astronomy Engine), your-sky altitude and next rise/set, a short kid-friendly blurb, and Fly to / See in sky / Close buttons. Arrow keys and the ‹ › buttons cycle bodies; Play and the date slider stay in a compact bar.
 - Earth layers (Layers menu): live USGS M2.5+ earthquakes and the reported ISS position drawn on the globe (only real feed values; nothing is drawn when a feed is down), plus PB2002 plate boundaries from the Hive Academy Earth Atlas.
 - WebXR (VR button on headsets): the solar system as a table-top model, or stand under the sky. Trigger switches view, grip holds a time-lapse, thumbstick turns and resizes. Tested in the iwer Quest 3 emulator only.
 - Object inspector, comparison metrics, mission archive links, a learning section, and a sources / attribution dialog.
@@ -53,6 +54,7 @@ Then open `http://localhost:8080` in a modern browser. Opening `index.html` as a
 
 ## Files
 
+- `v4/src/facts.js` — body fact cards (NASA Planetary Fact Sheets, read Dec 10, 2026); `v4/src/immersive.js` — full-screen explorer and drawer
 - `v4/src/` → `v4/astra3d.min.js` — the WebGL scene (orrery, sky view, WebXR). Rebuild with `NODE_PATH=<node_modules with three@0.187.0 and esbuild@0.28.2> node tools/build_v4.mjs`
 - `v4/v4.css` — 3D scene chrome; `v4/textures/` Earth day/night maps; `v4/stars/` packed BSC5 catalogue (built by `tools/build_stars.py` from VizieR V/50); `v4/data/plates_pb2002.json`
 - `vendor/astronomy-engine-2.1.19/` — Astronomy Engine browser build + MIT license

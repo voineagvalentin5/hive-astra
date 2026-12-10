@@ -35,7 +35,8 @@ export function setupXR({ renderer, button, scene, skyScene, root, bodies, RAD, 
     c.addEventListener('squeezeend', () => { togglePlay(false); out.lastAction = 'timelapse:off'; });
   }
   const labels = [];
-  function makeLabel(text) { const c = document.createElement('canvas'); c.width = 256; c.height = 64; const z = c.getContext('2d'); z.font = '600 34px system-ui, sans-serif'; z.fillStyle = '#ffe1a9'; z.textAlign = 'center'; z.shadowColor = '#000'; z.shadowBlur = 8; z.fillText(text, 128, 44); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false, transparent: true })); s.scale.set(0.12, 0.03, 1); return s; }
+  // Labels live inside the scaled solar-system group (scale ~0.024), so they are sized in model units: width 6 -> ~15 cm in the headset.
+  function makeLabel(text) { const c = document.createElement('canvas'); c.width = 512; c.height = 128; const z = c.getContext('2d'); z.font = '700 84px system-ui, sans-serif'; z.textAlign = 'center'; z.lineJoin = 'round'; z.lineWidth = 14; z.strokeStyle = 'rgba(0,0,0,0.85)'; z.strokeText(text, 256, 92); z.fillStyle = '#ffe1a9'; z.fillText(text, 256, 92); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false, depthTest: false, transparent: true })); s.scale.set(6.4, 1.6, 1); s.renderOrder = 60; return s; }
   function reparent() { const tgt = getMode() === 'sky' ? skyScene : scene; for (const c of ctrls) tgt.add(c); tgt.add(panel); }
   const XR_SCALE = 0.024, BODY_BOOST = 2.6;
   function onStart() {
@@ -43,7 +44,7 @@ export function setupXR({ renderer, button, scene, skyScene, root, bodies, RAD, 
     root.scale.setScalar(XR_SCALE); root.position.set(0, 1.05, -1.1);
     for (const id in bodies) bodies[id].mesh.scale.setScalar(RAD[id] * BODY_BOOST);
     for (const id in bodies) { if (bodies[id].shell) bodies[id].shell.scale.setScalar(bodies[id].mesh.scale.x * (bodies[id].shell.userData.ra || 1.06)); }
-    if (!labels.length) for (const id in bodies) { const nm = DATA.find((d) => d.id === id); if (!nm || id === 'moon') continue; const s = makeLabel(nm.short.toUpperCase()); s.position.set(0, RAD[id] * BODY_BOOST + 0.9, 0); bodies[id].group.add(s); labels.push(s); }
+    if (!labels.length) for (const id in bodies) { const nm = DATA.find((d) => d.id === id); if (!nm || id === 'moon') continue; const s = makeLabel(nm.short.toUpperCase()); s.position.set(0, RAD[id] * BODY_BOOST + 1.6, 0); bodies[id].group.add(s); labels.push(s); }
     labels.forEach((s) => s.visible = true);
     panel.position.set(0, 0.78, -0.75); panel.rotation.x = -0.5; panel.visible = true; reparent(); lastPanel = 0;
   }

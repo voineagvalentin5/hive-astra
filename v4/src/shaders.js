@@ -246,8 +246,11 @@ export function makeSkyMaterial(steps = 12, lsteps = 4) {
         vec3 tr; vec3 sky = scatter(ro, rdu, tr);
         // faint natural night-sky airglow so the horizon never goes perfectly black
         sky += vec3(0.004, 0.006, 0.012) * (1.0 - 0.6 * rdu.y) * uNight;
+        // horizon haze: the thick low-air path is shifted toward a pale desaturated blue-white instead of a saturated gold band
+        float hz = exp(-max(rd.y, 0.0) * 16.0); float lu = dot(sky, vec3(0.299, 0.587, 0.114));
+        sky = mix(sky, vec3(lu) * vec3(0.92, 1.0, 1.1), 0.55 * hz);
         vec3 col = sky;
-        if (rd.y < 0.0) { float sunUp = clamp(uSunDir.y * 4.0 + 0.3, 0.0, 1.0); vec3 g = uGround * (0.03 + sunUp) ; col = mix(sky, g, smoothstep(0.0, 0.02, -rd.y)); }
+        if (rd.y < 0.0) { float sunUp = clamp(uSunDir.y * 4.0 + 0.3, 0.0, 1.0); vec3 hzc = sky * 0.55; vec3 g = mix(hzc, uGround * (0.03 + sunUp), smoothstep(0.0, 0.3, -rd.y)); col = g; }
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

@@ -8,6 +8,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { A, PLANETS, DISP, helio, geoMoon, orientation, orbitPath, horizon, altAzToVec, skyMatrix, loadStars, M_EQJ_SCENE } from './ephem.js';
 import { ATMO, makeAtmoShell, makeEarthMaterial, makePlanetMaterial, makeRingMaterial, makeSunMaterial, makeStarMaterial, makeMilkyWayMaterial, makeSkyMaterial } from './shaders.js';
 import { setupXR } from './xr.js';
+import { setupImmersive } from './immersive.js';
 
 const P = new URLSearchParams(location.search);
 const app = window.HiveAstraApp;
@@ -180,29 +181,45 @@ function boot() {
   let focusId = null; const prevFocus = new THREE.Vector3(); let fly = null;
   function bodyPos(id, out) { return id === 'sun' ? out.set(0, 0, 0).applyMatrix4(root.matrixWorld) : bodies[id].group.getWorldPosition(out); }
   function focusDistance(id) { return id === 'sun' ? 54 : id === 'moon' ? 0.75 : Math.max(RAD[id] * 4.6, 1.0) * (id === 'saturn' ? 1.6 : 1); }
-  function focus(id, instant = false) {
-    focusId = id === 'sun' ? null : id;
+  function focus(id, instant = false, near = false) {
+    focusId = id === 'sun' && !near ? null : id;
     const target = new THREE.Vector3(); if (focusId) bodyPos(focusId, target);
-    const dist = focusDistance(id || 'sun');
+    let dist = id === 'sun' && near ? 7.5 : focusDistance(id || 'sun'); { const asp = panel.clientWidth / Math.max(1, panel.clientHeight); if (asp < 1) dist *= Math.min(2.4, 0.95 / asp); }   // portrait phones: fit the body's width and leave room for the bottom sheet
     const dir = camera.position.clone().sub(controls.target).normalize();
-    if (focusId) { const toSun = target.clone().negate().setY(0).normalize(); dir.copy(toSun).applyAxisAngle(new THREE.Vector3(0, 1, 0), 1.05); dir.y = 0.32; dir.normalize(); }   // three-quarter sunlit view: day side, terminator and night lights
+    if (focusId && focusId !== 'sun') { const toSun = target.clone().negate().setY(0).normalize(); dir.copy(toSun).applyAxisAngle(new THREE.Vector3(0, 1, 0), 1.05); dir.y = 0.32; dir.normalize(); }   // three-quarter sunlit view: day side, terminator and night lights
+    else if (focusId === 'sun') dir.set(0.35, 0.25, 0.9).normalize();
     else dir.set(0, 0.43, 0.9).normalize();
     const endPos = target.clone().addScaledVector(dir, dist);
     controls.minDistance = focusId ? RAD[focusId] * (ATMO[focusId] ? ATMO[focusId].ra * 1.2 : 1.6) : 3;
     if (instant || state.lowMotion) { controls.target.copy(target); camera.position.copy(endPos); prevFocus.copy(target); fly = null; return; }
     fly = { t: 0, dur: 1.6, fromT: controls.target.clone(), fromP: camera.position.clone(), toT: target, offset: endPos.clone().sub(target), id: focusId };
   }
-  window.addEventListener('astra:select', (e) => { if (mode === 'orrery') focus(e.detail.id); else aimSkyAt(e.detail.id); });
-
-  // pointer picking (same feel as the 2D canvas: nearest body within its disc + 12 px)
-  let down = null;
-  cv.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
-  cv.addEventListener('pointerup', (e) => {
-    if (!down) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null; if (moved > 6) return;
-    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    const hits = projectedBodies().filter((o) => o.vis && Math.hypot(o.x - x, o.y - y) < Math.max(o.pr + 12, 16)).sort((a, b) => a.z - b.z);
-    if (hits.length) app.selectBody(hits[0].id);
+  window.addEventListener('astra:select', (e) => {
+    const id = e.detail.id;
+    if (mode === 'orrery') focus(id, false, imm.active); else aimSkyAt(id);
+    if (imm.active) imm.openDrawer(id);
   });
+
+  // pointer picking: nearest body within a generous radius (bigger for touch); score = distance / allowed radius
+  function pickAt(x, y, touch) {
+    const pad = touch ? 30 : 18, minR = touch ? 34 : 20; let best = null, bs = 1;
+    for (const o of projectedBodies()) { if (!o.vis) continue; const sc = Math.hypot(o.x - x, o.y - y) / Math.max(o.pr + pad, minR); if (sc < bs) { bs = sc; best = o; } }
+    return best;
+  }
+  let down = null;
+  cv.addEventListener('pointerdown', (e) => { imm.hover(null); down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  cv.addEventListener('pointerup', (e) => {
+    if (!down) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null; if (moved > 8 || mode !== 'orrery') return;
+    const r = cv.getBoundingClientRect(); const hit = pickAt(e.clientX - r.left, e.clientY - r.top, e.pointerType !== 'mouse');
+    if (!imm.active) imm.enter();                       // click anywhere on the orbit view opens the full-screen explorer
+    if (hit) app.selectBody(hit.id);
+  });
+  cv.addEventListener('pointermove', (e) => {
+    if (mode !== 'orrery' || e.pointerType !== 'mouse' || e.buttons) { imm.hover(null); return; }
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; const hit = pickAt(x, y, false);
+    cv.style.cursor = hit ? 'pointer' : ''; imm.hover(hit ? { name: DATA.find((d) => d.id === hit.id).name } : null, x, y);
+  });
+  cv.addEventListener('pointerleave', () => imm.hover(null));
   // sky view: drag to look, wheel / pinch for field of view
   const ptrs = new Map(); let pinch0 = 0, fov0 = 70;
   cv.addEventListener('pointerdown', (e) => { if (mode !== 'sky') return; cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); fov0 = sky.fov; } });
@@ -224,12 +241,14 @@ function boot() {
   // ---------- UI: view switch, layers, time-lapse, VR ----------
   const bar = document.createElement('div'); bar.className = 'v4-bar';
   bar.innerHTML = `<div class="v4-seg" role="group" aria-label="View"><button type="button" data-mode="orrery">☉ Solar system</button><button type="button" data-mode="sky">✦ Sky from here</button></div>
+    <button type="button" class="v4-btn" id="v4Expand" aria-pressed="false" title="Open the full-screen explorer">⛶ Full screen</button>
     <button type="button" class="v4-btn" id="v4LayersBtn" aria-expanded="false" aria-controls="v4Layers">Layers ▾</button>
     <button type="button" class="v4-btn v4-vr" id="v4VR" hidden>VR</button>`;
   panel.appendChild(bar);
   const layerPanel = document.createElement('div'); layerPanel.className = 'v4-layers'; layerPanel.id = 'v4Layers'; layerPanel.hidden = true; panel.appendChild(layerPanel);
   const skyInfo = document.createElement('div'); skyInfo.className = 'v4-skyinfo'; skyInfo.hidden = true; skyInfo.setAttribute('aria-live', 'polite'); panel.appendChild(skyInfo);
   bar.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => setMode(b.dataset.mode));
+  $('v4Expand').onclick = () => { if (imm.active) imm.exit(); else imm.enter(); };
   $('v4LayersBtn').onclick = () => { layerPanel.hidden = !layerPanel.hidden; $('v4LayersBtn').setAttribute('aria-expanded', String(!layerPanel.hidden)); renderLayerPanel(); };
   function renderLayerPanel() {
     if (layerPanel.hidden) return; const o = app.obs || {}; const st = o.status || {};
@@ -265,6 +284,7 @@ function boot() {
     cv.style.cursor = mode === 'sky' ? 'grab' : '';
     if (mode === 'sky') { sky.lastKey = ''; aimSkyDefault(true); }
     labelEls.clear(); labelLayer.innerHTML = '';
+    try { if (imm.active && imm.drawerId) imm.openDrawer(imm.drawerId); } catch (e) {}
     try { history.replaceState(null, '', mode === 'sky' ? updateQuery('view', 'sky') : updateQuery('view', null)); } catch (e) {}
   }
   function updateQuery(k, v) { const u = new URL(location.href); if (v == null) u.searchParams.delete(k); else u.searchParams.set(k, v); return u.pathname + u.search + u.hash; }
@@ -398,6 +418,9 @@ function boot() {
   new ResizeObserver(resize).observe(panel); resize();
   let visible = true; try { new IntersectionObserver((e) => { visible = e[0].isIntersecting; }).observe(panel); } catch (e) {}
 
+  // ---------- immersive full-screen explorer ----------
+  const imm = setupImmersive({ onEnter: () => { if (!focusId && mode === 'orrery') dolly(1.22); }, panel, DATA, state, app, playBtn, now, resize, getMode: () => mode, setMode, focus: (id, inst, near) => focus(id, inst, near), aimSkyAt, horizon,
+    observer: () => (window.HiveAstraObserver ? window.HiveAstraObserver.get() : { name: 'Your sky', lat: 40, lon: -100 }) });
   // ---------- XR ----------
   const xr = setupXR({ renderer, button: $('v4VR'), scene, skyScene, root, bodies, RAD, getMode: () => mode, setMode, getDate: now, togglePlay: (on) => { playing = on; playBtn.textContent = playing ? 'PAUSE Ⅱ' : 'PLAY ▶'; }, skyRoot, camera, skyCam, DATA });
 
@@ -408,7 +431,7 @@ function boot() {
     const tNow = performance.now(); const dt = Math.min((tNow - tPrev) / 1000, 0.1); tPrev = tNow; const t0 = performance.now(); ft.push(t0 - lastT); if (ft.length > 120) ft.shift(); lastT = t0;
     const presenting = renderer.xr.isPresenting;
     if (!presenting && (state.activeTab !== 'explore' || !visible || document.hidden)) return;
-    stepTime(dt);
+    stepTime(dt); imm.update(dt, W, H, camera, presenting);
     const date = now();
     sunMat.uniforms.uTime.value += state.lowMotion ? 0 : dt;
     if (mode === 'orrery') {
@@ -446,11 +469,11 @@ function boot() {
   renderer.setAnimationLoop(loop);
   // honest labels on the scene now that positions are computed
   const badge = document.querySelector('.scene-badge'); if (badge) badge.innerHTML = '<i></i> REAL POSITIONS · WEBGL';
-  const hint = document.querySelector('.scene-mousehint'); if (hint) hint.innerHTML = '<span>✥</span> DRAG TO ORBIT <span class="sep">/</span> SCROLL OR PINCH TO ZOOM <span class="sep">/</span> CLICK A PLANET TO FLY THERE';
+  const hint = document.querySelector('.scene-mousehint'); if (hint) hint.innerHTML = '<span>✥</span> DRAG TO ORBIT <span class="sep">/</span> SCROLL OR PINCH TO ZOOM <span class="sep">/</span> CLICK TO OPEN FULL SCREEN';
 
   const api = {
     active: true, version: 'v4', quality: Q, get mode() { return mode; }, setMode, focus, layers, applyLayers, ensurePlates,
-    get ready() { return !!starData; }, starsReady, renderer, xr,
+    get ready() { return !!starData; }, starsReady, renderer, xr, imm, pickAt, projectedBodies,
     perf: () => { const s = ft.slice().sort((a, b) => a - b); return { frames, medianMs: s[s.length >> 1] || 0, p95Ms: s[Math.floor(s.length * 0.95)] || 0, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, textures: renderer.info.memory.textures }; },
     sky, bodies, camera, controls, setPlaying: (on) => { if (playing !== !!on) playBtn.click(); },
   };
