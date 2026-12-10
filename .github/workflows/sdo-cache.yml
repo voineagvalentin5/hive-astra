@@ -1,0 +1,24 @@
+# Refresh the same-origin copy of the latest NASA SDO images (Sun observatory). Added on branch astra-v4; runs only once merged to main.
+name: Refresh SDO cache
+on:
+  schedule:
+    - cron: "15 */6 * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  bake:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pillow==11.0.0
+      - run: python3 tools/bake_sdo.py
+      - name: Commit if changed
+        run: |
+          git config user.name "hive-astra-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/sdo
+          git diff --cached --quiet || (git commit -m "SDO cache: $(date -u +%FT%H:%MZ)" && git push)

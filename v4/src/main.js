@@ -65,6 +65,12 @@ function boot() {
   const glareTex = glareTexture();
   const sunMat = makeSunMaterial(tex(TEX + 'sun.webp'));
   const sun = new THREE.Mesh(sphereGeo, sunMat); sun.scale.setScalar(RAD.sun); root.add(sun);
+  // Sun observatory: a live SDO disk image can be projected onto the Earth-facing side of the model (orthographic, as seen from Earth, solar north up)
+  sunMat.uniforms.uDisk.value.needsUpdate = true;
+  const tmpQ2 = new THREE.Quaternion();
+  const sunDisk = { mix: 0, target: 0, ready: false, loaded: '',
+    load(url, radius, cb) { if (url === this.loaded) { cb && cb(true); return; } loader.load(url, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const old = sunMat.uniforms.uDisk.value; sunMat.uniforms.uDisk.value = t; if (old && old.dispose) old.dispose(); sunMat.uniforms.uDiskR.value = radius; this.ready = true; this.loaded = url; cb && cb(true); }, undefined, () => { this.ready = false; cb && cb(false); }); },
+    setOn(on) { this.target = on && this.ready ? 1 : 0; }, clear() { this.target = 0; this.ready = false; this.loaded = ''; } };
   const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, color: 0xffffff }));
   sunGlow.scale.setScalar(RAD.sun * 10); root.add(sunGlow);
   const sunGlare = new THREE.Sprite(new THREE.SpriteMaterial({ map: glareTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 }));
@@ -181,19 +187,35 @@ function boot() {
   let focusId = null; const prevFocus = new THREE.Vector3(); let fly = null;
   function bodyPos(id, out) { return id === 'sun' ? out.set(0, 0, 0).applyMatrix4(root.matrixWorld) : bodies[id].group.getWorldPosition(out); }
   function focusDistance(id) { return id === 'sun' ? 54 : id === 'moon' ? 0.75 : Math.max(RAD[id] * 4.6, 1.0) * (id === 'saturn' ? 1.6 : 1); }
-  function focus(id, instant = false, near = false) {
+  function focus(id, instant = false, near = false, view = '') {
     focusId = id === 'sun' && !near ? null : id;
     const target = new THREE.Vector3(); if (focusId) bodyPos(focusId, target);
     let dist = id === 'sun' && near ? 7.5 : focusDistance(id || 'sun'); { const asp = panel.clientWidth / Math.max(1, panel.clientHeight); if (asp < 1) dist *= Math.min(2.4, 0.95 / asp); }   // portrait phones: fit the body's width and leave room for the bottom sheet
+    const asp0 = panel.clientWidth / Math.max(1, panel.clientHeight); if (view === 'earth' && id === 'sun') dist = 5.0;   // Earth is ~5.2 units out: stay inside its orbit so it is not in the shot
     const dir = camera.position.clone().sub(controls.target).normalize();
     if (focusId && focusId !== 'sun') { const toSun = target.clone().negate().setY(0).normalize(); dir.copy(toSun).applyAxisAngle(new THREE.Vector3(0, 1, 0), 1.05); dir.y = 0.32; dir.normalize(); }   // three-quarter sunlit view: day side, terminator and night lights
-    else if (focusId === 'sun') dir.set(0.35, 0.25, 0.9).normalize();
+    else if (focusId === 'sun') { if (view === 'earth') { bodyPos('earth', dir).sub(target); dir.y += 0.04 * dir.length(); dir.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), asp0 < 1 ? 0.25 : 0.2); } else dir.set(0.35, 0.25, 0.9).normalize(); }
     else dir.set(0, 0.43, 0.9).normalize();
     const endPos = target.clone().addScaledVector(dir, dist);
     controls.minDistance = focusId ? RAD[focusId] * (ATMO[focusId] ? ATMO[focusId].ra * 1.2 : 1.6) : 3;
     if (instant || state.lowMotion) { controls.target.copy(target); camera.position.copy(endPos); prevFocus.copy(target); fly = null; return; }
     fly = { t: 0, dur: 1.6, fromT: controls.target.clone(), fromP: camera.position.clone(), toT: target, offset: endPos.clone().sub(target), id: focusId };
   }
+  // ----- Earth dive helpers (camera only; the frame overlay is in earthdive.js) -----
+  let hold = false; const q3 = new THREE.Quaternion();
+  function saveView() { const t = bodyPos('earth', new THREE.Vector3()); return { offset: camera.position.clone().sub(t), focusId, mode }; }
+  function dive(atlasD, ms) {
+    if (mode !== 'orrery') setMode('orrery'); const target = bodyPos('earth', new THREE.Vector3()); focusId = 'earth';
+    const dir = camera.position.clone().sub(target).normalize();
+    const asp = panel.clientWidth / Math.max(1, panel.clientHeight), fa = camera.fov * Math.PI / 180, fb = (asp >= 1 ? 40 : Math.min(75, 2 * Math.atan(Math.tan(20 * Math.PI / 180) / asp) * 180 / Math.PI)) * Math.PI / 180;
+    const aa = Math.atan(Math.tan(Math.asin(1 / atlasD)) * Math.tan(fa / 2) / Math.tan(fb / 2)), dist = RAD.earth / Math.sin(aa);   // same apparent Earth size as the Atlas
+    controls.minDistance = Math.min(controls.minDistance, dist * 0.9);
+    fly = { t: 0, dur: ms / 1000, fromT: controls.target.clone(), fromP: camera.position.clone(), toT: target, offset: dir.clone().multiplyScalar(dist), id: 'earth' };
+    bodies.earth.mesh.getWorldQuaternion(q3); const l = dir.clone().applyQuaternion(q3.invert());      // sub-camera point in the Earth-fixed frame (+Y north, +X lon 0, -Z lon 90E)
+    return { lat: Math.asin(Math.max(-1, Math.min(1, l.y))) * 180 / Math.PI, lon: Math.atan2(-l.z, l.x) * 180 / Math.PI, dist };
+  }
+  function undive(sv) { if (!sv) return; const target = bodyPos('earth', new THREE.Vector3()); focusId = sv.focusId || 'earth'; controls.minDistance = RAD.earth * (ATMO.earth ? ATMO.earth.ra * 1.2 : 1.6);
+    fly = { t: 0, dur: 1.8, fromT: controls.target.clone(), fromP: camera.position.clone(), toT: target, offset: sv.offset.clone(), id: 'earth' }; }
   window.addEventListener('astra:select', (e) => {
     const id = e.detail.id;
     if (mode === 'orrery') focus(id, false, imm.active); else aimSkyAt(id);
@@ -335,6 +357,8 @@ function boot() {
   function updateUniforms(cam) {
     root.updateMatrixWorld(true); sunWorld.setFromMatrixPosition(root.matrixWorld); const camPos = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld); const s = root.scale.x;
     sunMat.uniforms.uCamPos.value.copy(camPos);
+    { const du = sunMat.uniforms, e = du.uDiskE.value, up = du.uDiskUp.value; bodies.earth.group.getWorldPosition(e).sub(sunWorld).normalize();
+      up.set(0, 1, 0).applyQuaternion(sun.getWorldQuaternion(tmpQ2)); up.addScaledVector(e, -up.dot(e)).normalize(); du.uDiskRt.value.crossVectors(up, e); }
     for (const id of [...PLANETS, 'moon']) {
       const b = bodies[id], c = b.group.getWorldPosition(new THREE.Vector3()), u = b.mat.uniforms;
       u.uCenter.value.copy(c); u.uCamPos.value.copy(camPos); u.uSunPos.value.copy(sunWorld); if (u.uRadius) u.uRadius.value = b.mesh.scale.x * s;
@@ -419,7 +443,7 @@ function boot() {
   let visible = true; try { new IntersectionObserver((e) => { visible = e[0].isIntersecting; }).observe(panel); } catch (e) {}
 
   // ---------- immersive full-screen explorer ----------
-  const imm = setupImmersive({ onEnter: () => { if (!focusId && mode === 'orrery') dolly(1.22); }, panel, DATA, state, app, playBtn, now, resize, getMode: () => mode, setMode, focus: (id, inst, near) => focus(id, inst, near), aimSkyAt, horizon,
+  const imm = setupImmersive({ onEnter: () => { if (!focusId && mode === 'orrery') dolly(1.22); }, panel, DATA, state, app, playBtn, sunDisk, dive, undive, saveView, setHold: (v) => { hold = !!v; }, now, resize, getMode: () => mode, setMode, focus: (id, inst, near, view) => focus(id, inst, near, view), aimSkyAt, horizon,
     observer: () => (window.HiveAstraObserver ? window.HiveAstraObserver.get() : { name: 'Your sky', lat: 40, lon: -100 }) });
   // ---------- XR ----------
   const xr = setupXR({ renderer, button: $('v4VR'), scene, skyScene, root, bodies, RAD, getMode: () => mode, setMode, getDate: now, togglePlay: (on) => { playing = on; playBtn.textContent = playing ? 'PAUSE Ⅱ' : 'PLAY ▶'; }, skyRoot, camera, skyCam, DATA });
@@ -430,10 +454,11 @@ function boot() {
   function loop() {
     const tNow = performance.now(); const dt = Math.min((tNow - tPrev) / 1000, 0.1); tPrev = tNow; const t0 = performance.now(); ft.push(t0 - lastT); if (ft.length > 120) ft.shift(); lastT = t0;
     const presenting = renderer.xr.isPresenting;
-    if (!presenting && (state.activeTab !== 'explore' || !visible || document.hidden)) return;
+    if (!presenting && (state.activeTab !== 'explore' || !visible || document.hidden || hold)) return;
     stepTime(dt); imm.update(dt, W, H, camera, presenting);
     const date = now();
     sunMat.uniforms.uTime.value += state.lowMotion ? 0 : dt;
+    { const k = 1 - Math.exp(-dt * 4); sunDisk.mix += (sunDisk.target - sunDisk.mix) * k; if (Math.abs(sunDisk.target - sunDisk.mix) < 0.004) sunDisk.mix = sunDisk.target; sunMat.uniforms.uDiskMix.value = sunDisk.mix * 0.96; }
     if (mode === 'orrery') {
       updateOrrery(date);
       if (fly) {
@@ -473,7 +498,7 @@ function boot() {
 
   const api = {
     active: true, version: 'v4', quality: Q, get mode() { return mode; }, setMode, focus, layers, applyLayers, ensurePlates,
-    get ready() { return !!starData; }, starsReady, renderer, xr, imm, pickAt, projectedBodies,
+    get ready() { return !!starData; }, starsReady, renderer, xr, imm, sunDisk, pickAt, projectedBodies,
     perf: () => { const s = ft.slice().sort((a, b) => a - b); return { frames, medianMs: s[s.length >> 1] || 0, p95Ms: s[Math.floor(s.length * 0.95)] || 0, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, textures: renderer.info.memory.textures }; },
     sky, bodies, camera, controls, setPlaying: (on) => { if (playing !== !!on) playBtn.click(); },
   };

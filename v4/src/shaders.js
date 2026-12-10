@@ -154,15 +154,21 @@ export function makeRingMaterial(tex) {
 /** The Sun: emissive photosphere with limb darkening and slowly drifting granulation from the texture. */
 export function makeSunMaterial(map) {
   return new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: map }, uTime: { value: 0 }, uCamPos: { value: new THREE.Vector3() } },
+    uniforms: { uMap: { value: map }, uTime: { value: 0 }, uCamPos: { value: new THREE.Vector3() },
+      // live SDO disk image projected (orthographically, from Earth) onto the Earth-facing side: texture, mix 0..1, unit vectors toward Earth / solar north / image right, limb radius as a fraction of image width
+      uDisk: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }, uDiskMix: { value: 0 }, uDiskE: { value: new THREE.Vector3(1, 0, 0) }, uDiskUp: { value: new THREE.Vector3(0, 1, 0) }, uDiskRt: { value: new THREE.Vector3(0, 0, 1) }, uDiskR: { value: 0.39 } },
     vertexShader: PLANET_VS,
-    fragmentShader: `uniform sampler2D uMap; uniform float uTime; uniform vec3 uCamPos; varying vec3 vN; varying vec3 vW; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D uMap; uniform float uTime; uniform vec3 uCamPos; uniform sampler2D uDisk; uniform float uDiskMix; uniform vec3 uDiskE; uniform vec3 uDiskUp; uniform vec3 uDiskRt; uniform float uDiskR; varying vec3 vN; varying vec3 vW; varying vec2 vUv;
       void main(){
         vec3 N = normalize(vN); vec3 V = normalize(uCamPos - vW); float mu = max(dot(N, V), 0.0);
         vec3 a = texture2D(uMap, vUv + vec2(uTime * 0.002, 0.0)).rgb; vec3 b = texture2D(uMap, vUv * 1.7 - vec2(uTime * 0.0013, 0.0)).rgb;
         vec3 c = mix(a, b, 0.35);
         float limb = 0.36 + 0.64 * pow(mu, 0.55);   // solar limb darkening (approx. u = 0.6)
         vec3 col = c * vec3(1.9, 1.45, 1.0) * limb * 1.6 + vec3(0.25, 0.12, 0.02) * pow(1.0 - mu, 3.0);
+        if (uDiskMix > 0.0) {
+          float fe = dot(N, uDiskE); vec2 duv = vec2(0.5 + dot(N, uDiskRt) * uDiskR, 0.5 + dot(N, uDiskUp) * uDiskR);
+          vec3 dk = texture2D(uDisk, duv).rgb * 1.15; col = mix(col, dk, uDiskMix * smoothstep(0.0, 0.14, fe));
+        }
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

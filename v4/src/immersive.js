@@ -2,6 +2,8 @@
 // body drawer (right on desktop, bottom sheet on mobile), prev/next arrows, hover tooltip, compact time bar.
 import { A, NAME } from './ephem.js';
 import { FACTS, FACTS_SOURCE } from './facts.js';
+import { createSunObservatory } from './sun.js';
+import { createEarthDive } from './earthdive.js';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const AU_KM = 149597870.7;
 const fmtN = (n, d = 0) => Number(n).toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -13,6 +15,8 @@ export function setupImmersive(h) {
   const order = DATA.map((d) => d.id);
   const out = { active: false, drawerId: null, native: false, enter, exit, openDrawer, closeDrawer, update, offset: { x: 0, y: 0 }, step };
   const isMobile = () => panel.clientWidth < 720;
+  const sunObs = createSunObservatory({ sunDisk: h.sunDisk, app, viewFromEarth: () => { if (h.getMode() === 'orrery') h.focus('sun', false, true, 'earth'); } }); out.sunObs = sunObs;
+  const dive = createEarthDive({ panel, now: h.now, dive: h.dive, undive: h.undive, saveView: h.saveView, setHold: h.setHold, closeDrawer: () => closeDrawer(), openDrawer: (id) => { if (out.active) openDrawer(id); } }); out.dive = dive;
 
   // ----- chrome -----
   const top = document.createElement('div'); top.className = 'v4-fs-top';
@@ -65,9 +69,9 @@ export function setupImmersive(h) {
   function step(d) { const cur = Math.max(0, order.indexOf(out.drawerId || state.selected)); app.selectBody(order[(cur + d + order.length) % order.length]); }
 
   // ----- drawer -----
-  let lastRender = 0, lastKey = '', lastRise = '';
+  let lastRender = 0, lastKey = '', lastRise = '', lastId = '';
   function openDrawer(id) { out.drawerId = id; drawer.hidden = false; panel.classList.add('v4-drawer-open'); lastKey = ''; render(true); h.onModeChange && h.onModeChange(); }
-  function closeDrawer() { out.drawerId = null; drawer.hidden = true; panel.classList.remove('v4-drawer-open'); h.onModeChange && h.onModeChange(); }
+  function closeDrawer() { out.drawerId = null; sunObs.hide(); panel.classList.remove('v4-sun-open'); drawer.hidden = true; panel.classList.remove('v4-drawer-open'); h.onModeChange && h.onModeChange(); }
   function riseSet(id, date, obs) {
     if (id === 'earth') return null; const o = new A.Observer(obs.lat, obs.lon, 0); const b = NAME[id];
     const r = A.SearchRiseSet(b, o, +1, date, 1), s = A.SearchRiseSet(b, o, -1, date, 1);
@@ -99,18 +103,25 @@ export function setupImmersive(h) {
     const inSky = h.getMode() === 'sky';
     const when = state.shiftDays ? app.dateLabel() : 'right now';
     const facts = [['Diameter', f.diameter], ['Mass', `${f.mass} · ${f.massX}`], ['Gravity', `${f.gravity} · ${f.gravityX}`], ['Day length', f.day], ['Year length', f.year], ['Moons', f.moons], ['Average temperature', f.temp]];
-    const idx = order.indexOf(id);
+    const idx = order.indexOf(id); const isSun = id === 'sun'; const oldBody = drawer.querySelector('.v4-d-body'), keepScroll = oldBody && lastId === id ? oldBody.scrollTop : 0; lastId = id;
+    if (sunObs.el.parentNode) sunObs.el.remove(); panel.classList.toggle('v4-sun-open', isSun);
     drawer.innerHTML = `<div class="v4-d-head"><span class="planet-thumb ${id} v4-d-thumb"></span><div class="v4-d-title"><div class="eyebrow gold">${esc(f.type.toUpperCase())}</div><h2>${esc(d.name)}</h2></div>
         <div class="v4-d-nav"><button type="button" data-a="prev" aria-label="Previous body">‹</button><span>${idx + 1}/${order.length}</span><button type="button" data-a="next" aria-label="Next body">›</button><button type="button" data-a="close" class="v4-d-x" aria-label="Close details">✕</button></div></div>
       <div class="v4-d-body"><p class="v4-d-blurb">${esc(f.blurb)}</p>
+        ${isSun ? '<div data-sun-slot></div>' : ''}${id === 'earth' ? '<div class="v4-learn"><button type="button" class="v4-learn-btn" data-a="learn" disabled><span class="v4-learn-t">Learn more about Earth</span><span class="v4-learn-s">Checking the Earth Atlas…</span></button></div>' : ''}
         <div class="v4-d-sec">Live · ${esc(when)} <small>computed with Astronomy Engine</small></div>
         <dl class="v4-d-grid">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
         <div class="v4-d-sec">Key facts <small>NASA Planetary Fact Sheets</small></div>
         <dl class="v4-d-grid">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
         <p class="v4-d-note">Rise and set times use your device's time zone. <a href="${esc(FACTS_SOURCE.url)}" target="_blank" rel="noopener noreferrer">Source ↗</a></p></div>
       <div class="v4-d-actions"><button type="button" class="gold-button" data-a="fly">${inSky ? 'Back to solar system' : 'Fly to'}</button><button type="button" class="v4-d-sec-btn" data-a="sky">${inSky ? 'Point at it' : 'See in sky'}</button><button type="button" class="v4-d-sec-btn" data-a="close">Close</button></div>`;
+    if (isSun) { const slot = drawer.querySelector('[data-sun-slot]'); if (slot) slot.replaceWith(sunObs.el); sunObs.show(); } else sunObs.hide();
+    const nb = drawer.querySelector('.v4-d-body'); if (nb && keepScroll) nb.scrollTop = keepScroll;
+    if (id === 'earth') { const lb = drawer.querySelector('[data-a="learn"]'); const paint = (s) => { if (!lb || !lb.isConnected) return; const t = lb.querySelector('.v4-learn-s'); lb.disabled = !s.ok;
+        t.textContent = s.ok ? 'Geology, atmosphere, oceans, water and weather, from the Hive Academy Earth Atlas' : s.reason === 'soon' ? 'The Hive Academy Earth Atlas is coming soon' : 'The Earth Atlas is not reachable right now'; };
+      const cur = dive.status(); if (Date.now() - cur.at < 45000) paint(cur); dive.check().then(paint); }
     drawer.querySelectorAll('[data-a]').forEach((b) => b.onclick = () => {
-      const a = b.dataset.a;
+      const a = b.dataset.a; if (a === 'learn') { dive.start(); return; }
       if (a === 'prev') step(-1); else if (a === 'next') step(1); else if (a === 'close') closeDrawer();
       else if (a === 'fly') { if (h.getMode() === 'sky') h.setMode('orrery'); h.focus(id, false, true); lastKey = ''; }
       else if (a === 'sky') { if (h.getMode() !== 'sky') h.setMode('sky'); h.aimSkyAt(id); lastKey = ''; }
@@ -127,7 +138,7 @@ export function setupImmersive(h) {
       const pt = h.playBtn.textContent; if (fsPlay.textContent !== pt) { fsPlay.textContent = pt; fsPlay.setAttribute('aria-pressed', String(pt.startsWith('PAUSE'))); }
     }
     // keep the selected body clear of the drawer: shift the projection centre
-    let tx = 0, ty = 0; if (out.active && out.drawerId && h.getMode() === 'orrery') { if (isMobile()) ty = Math.min(H * 0.26, 190); else tx = Math.min(W * 0.3, 380) / 2; }
+    let tx = 0, ty = 0; if (out.active && out.drawerId && h.getMode() === 'orrery') { if (isMobile()) ty = out.drawerId === 'sun' ? Math.min(H * 0.34, 260) : Math.min(H * 0.26, 190); else tx = (drawer.offsetWidth || Math.min(W * 0.3, 380)) / 2; }
     const k = 1 - Math.exp(-dt * 7); out.offset.x += (tx - out.offset.x) * k; out.offset.y += (ty - out.offset.y) * k;
     if (Math.abs(out.offset.x) < 0.3 && Math.abs(out.offset.y) < 0.3 && tx === 0 && ty === 0) { if (camera.view && camera.view.enabled) camera.clearViewOffset(); }
     else camera.setViewOffset(W, H, out.offset.x, out.offset.y, W, H);
