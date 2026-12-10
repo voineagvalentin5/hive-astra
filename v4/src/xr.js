@@ -1,0 +1,66 @@
+// Hive Astra v4 · WebXR (immersive-vr). Pattern from Skyborne's src/vr.js and the Earth Atlas core/xr.js:
+// the solar system becomes a table-top model in front of you; the sky view surrounds you.
+// Controls: trigger = switch view, grip (hold) = time-lapse, thumbstick X = turn the model / the sky, thumbstick Y = model size.
+import * as THREE from 'three';
+export function setupXR({ renderer, button, scene, skyScene, root, bodies, RAD, getMode, setMode, getDate, togglePlay, skyRoot, camera, DATA }) {
+  const out = { supported: false, presenting: false, frames: 0, update() {}, enter: null, lastAction: '' };
+  if (!navigator.xr || !button) return out;
+  renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor');
+  let session = null; const saved = {};
+  navigator.xr.isSessionSupported('immersive-vr').then((ok) => { out.supported = ok; button.hidden = !ok; }).catch(() => {});
+  async function enter() {
+    if (session) { await session.end(); return; }
+    try { session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'hand-tracking'] }); }
+    catch (e) { console.warn('Hive Astra: VR session refused', e); session = null; return; }
+    session.addEventListener('end', onEnd); await renderer.xr.setSession(session); onStart();
+  }
+  out.enter = enter; button.onclick = enter;
+  // in-headset panel
+  const pc = document.createElement('canvas'); pc.width = 1024; pc.height = 360; const pctx = pc.getContext('2d'); const ptex = new THREE.CanvasTexture(pc); ptex.colorSpace = THREE.SRGBColorSpace;
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.225), new THREE.MeshBasicMaterial({ map: ptex, transparent: true, depthTest: false })); panel.renderOrder = 50; panel.visible = false;
+  let lastPanel = 0;
+  function drawPanel(date) {
+    const z = pctx; z.clearRect(0, 0, 1024, 360); z.fillStyle = 'rgba(14,16,20,0.86)'; roundRect(z, 4, 4, 1016, 352, 28); z.fill(); z.strokeStyle = 'rgba(224,165,38,0.7)'; z.lineWidth = 4; z.stroke();
+    z.fillStyle = '#e0a526'; z.font = '700 34px system-ui, sans-serif'; z.fillText('HIVE ASTRA', 40, 66);
+    z.fillStyle = '#f3f0ea'; z.font = '600 40px system-ui, sans-serif'; z.fillText(getMode() === 'sky' ? 'Sky from here' : 'Solar system · real positions', 40, 128);
+    z.fillStyle = '#c9c3b7'; z.font = '400 30px system-ui, sans-serif'; z.fillText(date.toUTCString().slice(0, 22) + ' UTC', 40, 182);
+    z.fillStyle = '#9aa6b2'; z.font = '400 26px system-ui, sans-serif'; z.fillText('Trigger: switch view   ·   Hold grip: time-lapse', 40, 252); z.fillText('Stick ←→: turn   ·   Stick ↑↓: model size', 40, 300);
+    ptex.needsUpdate = true;
+  }
+  // controllers with pointer rays
+  const ctrls = [0, 1].map((i) => { const c = renderer.xr.getController(i); const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]); const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xe0a526, transparent: true, opacity: 0.6 })); l.scale.z = 0.6; c.add(l); return c; });
+  for (const c of ctrls) {
+    c.addEventListener('select', () => { setMode(getMode() === 'sky' ? 'orrery' : 'sky'); out.lastAction = 'switch:' + getMode(); reparent(); lastPanel = 0; });
+    c.addEventListener('squeezestart', () => { togglePlay(true); out.lastAction = 'timelapse:on'; });
+    c.addEventListener('squeezeend', () => { togglePlay(false); out.lastAction = 'timelapse:off'; });
+  }
+  const labels = [];
+  function makeLabel(text) { const c = document.createElement('canvas'); c.width = 256; c.height = 64; const z = c.getContext('2d'); z.font = '600 34px system-ui, sans-serif'; z.fillStyle = '#ffe1a9'; z.textAlign = 'center'; z.shadowColor = '#000'; z.shadowBlur = 8; z.fillText(text, 128, 44); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false, transparent: true })); s.scale.set(0.12, 0.03, 1); return s; }
+  function reparent() { const tgt = getMode() === 'sky' ? skyScene : scene; for (const c of ctrls) tgt.add(c); tgt.add(panel); }
+  const XR_SCALE = 0.024, BODY_BOOST = 2.6;
+  function onStart() {
+    out.presenting = true; saved.scale = root.scale.x; saved.pos = root.position.clone(); saved.rot = root.rotation.y;
+    root.scale.setScalar(XR_SCALE); root.position.set(0, 1.05, -1.1);
+    for (const id in bodies) bodies[id].mesh.scale.setScalar(RAD[id] * BODY_BOOST);
+    for (const id in bodies) { if (bodies[id].shell) bodies[id].shell.scale.setScalar(bodies[id].mesh.scale.x * (bodies[id].shell.userData.ra || 1.06)); }
+    if (!labels.length) for (const id in bodies) { const nm = DATA.find((d) => d.id === id); if (!nm || id === 'moon') continue; const s = makeLabel(nm.short.toUpperCase()); s.position.set(0, RAD[id] * BODY_BOOST + 0.9, 0); bodies[id].group.add(s); labels.push(s); }
+    labels.forEach((s) => s.visible = true);
+    panel.position.set(0, 0.78, -0.75); panel.rotation.x = -0.5; panel.visible = true; reparent(); lastPanel = 0;
+  }
+  function onEnd() {
+    out.presenting = false; session = null; root.scale.setScalar(saved.scale || 1); root.position.copy(saved.pos || new THREE.Vector3()); root.rotation.y = saved.rot || 0; skyRoot.rotation.y = 0;
+    for (const id in bodies) { bodies[id].mesh.scale.setScalar(RAD[id]); if (bodies[id].shell) bodies[id].shell.scale.setScalar(RAD[id] * (bodies[id].shell.userData.ra || 1.06)); }
+    labels.forEach((s) => s.visible = false); panel.visible = false; togglePlay(false);
+  }
+  out.update = (dt, date) => {
+    if (!renderer.xr.isPresenting) return; out.frames++;
+    const s = renderer.xr.getSession(); if (s) for (const src of s.inputSources) {
+      const gp = src.gamepad; if (!gp || gp.axes.length < 2) continue; const ax = gp.axes.length >= 4 ? gp.axes[2] : gp.axes[0], ay = gp.axes.length >= 4 ? gp.axes[3] : gp.axes[1];
+      if (Math.abs(ax) > 0.2) { if (getMode() === 'sky') skyRoot.rotation.y -= ax * dt * 1.2; else root.rotation.y += ax * dt * 1.2; out.lastAction = 'turn'; }
+      if (Math.abs(ay) > 0.2 && getMode() !== 'sky') { const k = THREE.MathUtils.clamp(root.scale.x * (1 - ay * dt * 0.8), 0.01, 0.08); root.scale.setScalar(k); out.lastAction = 'scale'; }
+    }
+    if (performance.now() - lastPanel > 500) { lastPanel = performance.now(); drawPanel(date); }
+  };
+  return out;
+}
+function roundRect(z, x, y, w, h, r) { z.beginPath(); z.moveTo(x + r, y); z.arcTo(x + w, y, x + w, y + h, r); z.arcTo(x + w, y + h, x, y + h, r); z.arcTo(x, y + h, x, y, r); z.arcTo(x, y, x + w, y, r); z.closePath(); }

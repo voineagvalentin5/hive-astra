@@ -7,8 +7,13 @@ An interactive solar-system workbench by **Codex Hive Labs LLC**. Deep graphite 
 ## Features
 
 - Responsive desktop and mobile layout, with the Hive Astra emblem.
-- Interactive orbital view: select the Sun, Mercury, Venus, Earth, the Moon, Mars, Jupiter, Saturn, Uranus or Neptune; drag, zoom, reset, and search.
-- Time slider: ±1 year of **simplified** circular-orbit motion (educational, **not** real JPL ephemerides).
+- Interactive 3D solar system (WebGL, three.js r187): select the Sun, Mercury, Venus, Earth, the Moon, Mars, Jupiter, Saturn, Uranus or Neptune; drag, zoom, reset, search, and click a planet to fly to it. If WebGL is not available, the original 2D canvas orrery is used.
+- **Computed positions**: planet, Moon and Sun positions, IAU body orientations and the Moon's phase come from [Astronomy Engine](https://github.com/cosinekitty/astronomy) 2.1.19 (MIT, vendored), an offline VSOP87/ELP-based ephemeris good to about one arcminute. Directions are real; on-screen distances are compressed (r^0.55 in 3D, r^0.45 in 2D) and body sizes are exaggerated. It is not a navigation-grade tool.
+- Time slider: ±1 year of computed motion, with a PLAY time-lapse (6 days/s in the solar system, 15 min/s in the sky view).
+- **Sky from here**: the real sky for the chosen observer location and time: 9,096 Yale BSC5 stars, the Sun, the Moon with its true phase, and the planets, under a physical Rayleigh/Mie daylight and twilight sky, with a short list of which planets are up. The Sun and Moon are drawn 3× larger than they appear.
+- Realistic bodies: NASA Blue Marble day and Black Marble night Earth with a soft terminator, city lights, ocean sun-glint and a light-scattering atmosphere (adapted from Codex Hive Labs' Skyborne web build; thickness exaggerated); atmosphere rims on Venus, Mars and the giant planets; Saturn's rings with the planet's shadow; a limb-darkened Sun with glow; real BSC5 starfield and a procedural Milky Way on the real galactic plane.
+- Earth layers (Layers menu): live USGS M2.5+ earthquakes and the reported ISS position drawn on the globe (only real feed values; nothing is drawn when a feed is down), plus PB2002 plate boundaries from the Hive Academy Earth Atlas.
+- WebXR (VR button on headsets): the solar system as a table-top model, or stand under the sky. Trigger switches view, grip holds a time-lapse, thumbstick turns and resizes. Tested in the iwer Quest 3 emulator only.
 - Object inspector, comparison metrics, mission archive links, a learning section, and a sources / attribution dialog.
 - Live public feeds: NASA DONKI solar flares, NASA EPIC Earth imagery, NOAA SWPC Kp index, USGS earthquakes, Where the ISS At, and NASA NeoWs close approaches (7-day window on this static host).
 - No telemetry values are fabricated when a feed is unavailable. The UI shows a dash and the source status instead.
@@ -27,7 +32,8 @@ Then open `http://localhost:8080` in a modern browser. Opening `index.html` as a
 
 ## Data notes
 
-- Orbits: visually exaggerated, approximate circular periods with arbitrarily selected phase offsets, not observations, calibrated ephemerides or true interplanetary geometry. The Moon's mean Earth distance is indicative, not instantaneously calculated.
+- Positions: computed with Astronomy Engine for the selected date (about 1 arcminute). Orbit paths are sampled from the same ephemeris over one sidereal period from today. Distances on screen are compressed and sizes exaggerated; the Moon is drawn about 4 Earth radii from Earth instead of 60. If the library cannot load, the page falls back to the old circular-orbit estimate and labels it as approximate.
+- Sky view: topocentric positions with atmospheric refraction for the observer location (default 40°N, 100°W, or the place chosen under "Observing from"; kept in this browser only). Star positions are J2000, rotated to the date by Astronomy Engine. Asterism lines are drawn for a few well-known patterns only.
 - Earth EPIC: latest released sunlit-disk image, not real-time 360° cloud coverage.
 - ISS: instantaneous reported ground position, **not** a visibility or overhead-pass forecast.
 - Solar flare reports: reported NASA DONKI events over seven days, not all sub-threshold flare activity.
@@ -47,6 +53,10 @@ Then open `http://localhost:8080` in a modern browser. Opening `index.html` as a
 
 ## Files
 
+- `v4/src/` → `v4/astra3d.min.js` — the WebGL scene (orrery, sky view, WebXR). Rebuild with `NODE_PATH=<node_modules with three@0.187.0 and esbuild@0.28.2> node tools/build_v4.mjs`
+- `v4/v4.css` — 3D scene chrome; `v4/textures/` Earth day/night maps; `v4/stars/` packed BSC5 catalogue (built by `tools/build_stars.py` from VizieR V/50); `v4/data/plates_pb2002.json`
+- `vendor/astronomy-engine-2.1.19/` — Astronomy Engine browser build + MIT license
+
 - `index.html` — page structure and accessible navigation
 - `styles.css` — responsive branded design
 - `app.js` — interactive 3D-projected orbital canvas, cards, and telemetry
@@ -64,6 +74,11 @@ Then open `http://localhost:8080` in a modern browser. Opening `index.html` as a
 - **Image access.** epic.gsfc.nasa.gov serves images without CORS headers, so the page cannot read their pixels directly. `tools/bake_epic.py` keeps a resized same-origin copy of the latest day in `data/epic/`, refreshed every 6 hours by `.github/workflows/epic-cache.yml`. If that copy is older than the newest EPIC day, the page falls back to api.nasa.gov (`DEMO_KEY`, up to 6 frames), then to the original photos without projection. If EPIC cannot be reached, the panel says so and shows the static base map.
 
 ### Texture credits
+
+- Earth (3D view): day map NASA Blue Marble (NASA Visible Earth / Earth Observatory, NASA GSFC); night map NASA Black Marble 2016 (NASA Earth Observatory, Joshua Stevens, Suomi NPP VIIRS data from Miguel Román, NASA GSFC). Public domain, resized to 1k/2k WebP. No NASA endorsement implied.
+- Stars: Yale Bright Star Catalogue, 5th rev. ed. (Hoffleit & Warren 1991), NASA ADC / CDS VizieR V/50; catalogue facts, treated as public domain.
+- Plate boundaries: Bird, P. (2003) G3 4(3) 1027; GeoJSON by Hugo Ahlenius, Nordpil; ODC-BY 1.0.
+- Libraries: three.js r187 (MIT, `v4/THREE_LICENSE.txt`), Astronomy Engine 2.1.19 (MIT, `vendor/astronomy-engine-2.1.19/LICENSE`). Test-only (not shipped): Playwright (Apache-2.0), iwer (MIT).
 
 - Earth: NASA Visible Earth "Blue Marble" (NASA Goddard / Reto Stöckli), public domain.
 - Sun, Mercury, Venus (atmosphere), Moon, Mars, Jupiter, Saturn and ring, Uranus, Neptune: [Solar System Scope](https://www.solarsystemscope.com/textures/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), based on NASA data. Resized to WebP.

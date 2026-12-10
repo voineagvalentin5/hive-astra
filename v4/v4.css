@@ -1,0 +1,35 @@
+/* Hive Astra v4 · WebGL scene chrome (graphite + gold, matches styles.css) */
+#orrery3d{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#orrery3d:active{cursor:grabbing}
+#sceneLabels3d{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#sceneLabels3d .scene-label{transform-origin:0 0;transition:opacity .2s}
+#sceneLabels3d .v4-iss{color:#ffd36b;font-weight:700;letter-spacing:1px}
+#sceneLabels3d .v4-cardinal{color:#e0a526;font-weight:800;font-size:12px;letter-spacing:1px}
+#sceneLabels3d .v4-star{color:#9fb6d6;font-size:9px;opacity:.85}
+.astra-v4-3d .scene-panel .scene-vignette{background:radial-gradient(ellipse 70% 80% at 50% 54%,transparent 40%,rgba(5,9,14,.55) 100%)}
+.v4-bar{position:absolute;top:78px;right:18px;display:flex;gap:6px;align-items:center;z-index:3;flex-wrap:wrap;justify-content:flex-end}
+.v4-seg{display:flex;border:1px solid rgba(198,151,87,.35);border-radius:999px;overflow:hidden;background:rgba(18,22,30,.78)}
+.v4-seg button,.v4-btn{font:600 10px/1 inherit;letter-spacing:.7px;color:#cfd6de;background:transparent;border:0;padding:9px 12px;min-height:34px;cursor:pointer;white-space:nowrap}
+.v4-seg button.active{background:linear-gradient(180deg,#e2b768,#c99a4b);color:#16130d}
+.v4-btn{border:1px solid rgba(198,151,87,.35);border-radius:999px;background:rgba(18,22,30,.78)}
+.v4-btn:hover,.v4-seg button:hover:not(.active){color:#ffd36b}
+.v4-vr{color:#16130d;background:linear-gradient(180deg,#e2b768,#c99a4b);border:0}
+.v4-layers{position:absolute;top:122px;right:18px;z-index:4;width:250px;max-height:calc(100% - 190px);overflow:auto;background:rgba(14,17,23,.94);border:1px solid rgba(198,151,87,.3);border-radius:12px;padding:12px 12px 6px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.v4-row{display:flex;gap:9px;align-items:flex-start;padding:7px 0;border-top:1px solid rgba(255,255,255,.05);cursor:pointer;font-size:11px;color:#d9dee4}
+.v4-row:first-of-type{border-top:0}
+.v4-row input{accent-color:#e0a526;margin-top:2px}
+.v4-row small{display:block;color:#8693a1;font-size:9.5px;margin-top:2px;line-height:1.35}
+.v4-skyinfo{position:absolute;left:22px;bottom:58px;z-index:3;max-width:min(430px,calc(100% - 90px));background:rgba(12,15,21,.8);border:1px solid rgba(198,151,87,.28);border-radius:12px;padding:10px 13px;font-size:11px;line-height:1.5;color:#d9dee4;backdrop-filter:blur(4px)}
+.v4-skyinfo b{display:block;color:#f3f0ea;font-size:12px;margin:2px 0}
+.v4-skyinfo small{display:block;color:#7d8a98;font-size:9px;margin-top:4px}
+.v4-skymode .scene-legend,.v4-skymode .scene-mousehint{display:none}
+.v4-play{margin-right:6px}
+@media (max-width:730px){
+  .v4-bar{top:auto;bottom:12px;right:auto;left:10px}
+  .v4-seg button,.v4-btn{padding:8px 9px;font-size:9.5px}
+  .v4-layers{top:auto;bottom:56px;left:10px;right:auto;width:min(260px,calc(100% - 70px))}
+  .v4-skyinfo{left:10px;bottom:56px;max-width:calc(100% - 64px);font-size:10px}
+  .astra-v4-3d .scene-legend{display:none}
+}
+.v4-skymode #sceneLabels3d .scene-label{color:#f3f0ea;text-shadow:0 1px 2px #000,0 0 8px rgba(0,0,0,.8)}
+.v4-skymode #sceneLabels3d .v4-star{color:#cfe0f5}

@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="styles.css"/>
 <link rel="stylesheet" href="observatory.css"/>
 <link rel="stylesheet" href="lessons.css"/>
+<link rel="stylesheet" href="v4/v4.css"/>
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-DW4D6JPPB4"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-DW4D6JPPB4');</script>
 </head>
@@ -94,7 +95,7 @@
       <div class="left-footer">
         <div class="eyebrow">OBSERVING FROM</div>
         <button class="location-button" id="locationButton"><span class="location-glyph">◎</span><span><strong id="locationName">Your sky</strong><small id="locationSub">Default location · 40°N, 100°W · Change</small></span><span class="edit-glyph">✎</span></button>
-        <div class="left-status"><span>●</span> Orbital visualization is illustrative</div>
+        <div class="left-status" id="leftStatus"><span>●</span> Real directions · distances compressed</div>
       </div>
     </aside>
 
@@ -107,9 +108,9 @@
         <div id="sceneLabels" aria-hidden="true"></div>
         <div class="scene-controls"><button id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button><span></span><button id="resetView" aria-label="Reset camera" title="Reset camera">⌖</button><button id="pauseMotion" aria-label="Pause animation" title="Pause animation">Ⅱ</button></div>
         <div class="scene-legend"><span><i class="legend-gold"></i> INNER SOLAR SYSTEM</span><span><i class="legend-blue"></i> OUTER SOLAR SYSTEM</span></div>
-        <div class="scene-modelnote">POSITIONS: APPROXIMATE · DISTANCES &amp; SIZES NOT TO SCALE</div>
+        <div class="scene-modelnote" id="modelNote">POSITIONS: COMPUTED (ASTRONOMY ENGINE) · DISTANCES COMPRESSED · SIZES NOT TO SCALE</div>
       </div>
-      <div class="time-bar glass-panel"><div class="time-logo">◴</div><div class="time-copy"><div class="time-header">TIME EXPLORER <span class="timemeta">approximate orbital motion</span></div><div id="displayDate" class="time-date">November 15, 2026</div></div><input type="range" min="-365" max="365" step="1" value="0" id="timeRange" aria-label="Move orbital date backward or forward one year"/><button id="todayButton" class="today-button">TODAY ↺</button></div>
+      <div class="time-bar glass-panel"><div class="time-logo">◴</div><div class="time-copy"><div class="time-header">TIME EXPLORER <span class="timemeta">computed planetary positions</span></div><div id="displayDate" class="time-date">November 15, 2026</div></div><input type="range" min="-365" max="365" step="1" value="0" id="timeRange" aria-label="Move orbital date backward or forward one year"/><button id="todayButton" class="today-button">TODAY ↺</button></div>
       <div class="bottom-kpis">
         <div class="metric-card glass-panel" id="kpiSolar"><div class="metric-icon amber-icon">☼</div><div><span class="metric-label">SOLAR ACTIVITY</span><strong id="kpiFlares">—</strong><small id="solarDetail">Awaiting NASA DONKI</small></div></div>
         <div class="metric-card glass-panel" id="kpiKp"><div class="metric-icon violet-icon">≋</div><div><span class="metric-label">GEOMAGNETIC Kp</span><strong id="kpiKpValue">—</strong><small id="kpDetail">Awaiting NOAA SWPC</small></div></div>
@@ -300,16 +301,18 @@
     <p class="obs-disclaimer">Mission facts come from NASA mission pages (linked on each mission), checked Nov 19, 2026. Hive Astra is an educational site by Codex Hive Labs and is not affiliated with or endorsed by NASA.</p>
   </section>
   <section class="content-panel hidden" id="learnPanel"><div class="content-top"><div class="eyebrow gold">HIVE ACADEMY</div><h2>Look closer. Understand more.</h2><p>Learn the science behind orbits, space weather, and the astronomical observations you explore. Open any field guide for a short, hands-on lesson.</p></div><div class="content-cards" id="lessonGrid"></div></section>
-  <section class="content-panel hidden" id="aboutPanel"><div class="content-top"><div class="eyebrow gold">ABOUT THE PROJECT</div><h2>Hive Astra.</h2><p>An exploratory astronomy workbench by Codex Hive Labs—where interactive visualization meets real scientific observations.</p></div><div class="about-split"><img class="about-logo" src="assets/hive-astra-emblem.webp" alt="Hive Astra official emblem"/><div><h3>Built to inspire exploration.</h3><p>The interactive orrery uses simplified orbital elements and deliberately exaggerated visual sizes. This is a learning and discovery experience, not a navigation-grade ephemeris.</p><p>Live observations are labeled by source and distinguished from orbital estimates, predictions, and illustrations. No agency endorsement is implied.</p><button class="gold-button" id="aboutSources">View source references ↗</button></div></div></section>
+  <section class="content-panel hidden" id="aboutPanel"><div class="content-top"><div class="eyebrow gold">ABOUT THE PROJECT</div><h2>Hive Astra.</h2><p>An exploratory astronomy workbench by Codex Hive Labs—where interactive visualization meets real scientific observations.</p></div><div class="about-split"><img class="about-logo" src="assets/hive-astra-emblem.webp" alt="Hive Astra official emblem"/><div><h3>Built to inspire exploration.</h3><p>Planet and Moon positions are computed in your browser with the open-source Astronomy Engine (accurate to about an arcminute). Directions are real, but distances on screen are compressed and body sizes are exaggerated so everything fits. This is a learning and discovery experience, not a navigation-grade tool.</p><p>Live observations are labeled by source and distinguished from orbital estimates, predictions, and illustrations. No agency endorsement is implied.</p><button class="gold-button" id="aboutSources">View source references ↗</button></div></div></section>
 
   <footer class="site-footer"><span>© <span id="year"></span> CODEX HIVE LABS LLC</span><span class="footer-center">HIVE ASTRA <span class="gold">✦</span> INTELLIGENCE IN COMPLEX SYSTEMS</span><button id="footerSources">DATA SOURCES &amp; ATTRIBUTION ↗</button></footer>
 </div>
 <div class="modal-backdrop hidden" id="modalBackdrop"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><button class="modal-close" id="modalClose" aria-label="Close">×</button><div class="eyebrow gold">HIVE ASTRA</div><h2 id="modalTitle">Data sources</h2><div id="modalBody"></div></div></div>
+<script src="vendor/astronomy-engine-2.1.19/astronomy.browser.min.js" defer></script>
 <script src="globe.js" defer></script>
 <script src="epic.js" defer></script>
 <script src="app.js" defer></script>
 <script src="location.js" defer></script>
 <script src="observatory.js" defer></script>
 <script src="lessons.js" defer></script>
+<script type="module" src="v4/astra3d.min.js"></script>
 </body>
 </html>
