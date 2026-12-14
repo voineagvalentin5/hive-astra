@@ -9,6 +9,7 @@
 <link rel="icon" type="image/png" href="assets/icon.png"/>
 <link rel="stylesheet" href="styles.css"/>
 <link rel="stylesheet" href="observatory.css"/>
+<link rel="stylesheet" href="signals-vamp.css?v=1"/>
 <link rel="stylesheet" href="lessons.css"/>
 <link rel="stylesheet" href="v4/v4.css"/>
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-DW4D6JPPB4"></script>
@@ -137,6 +138,7 @@
   </main>
 
   <section class="content-panel hidden obs" id="signalsPanel" aria-labelledby="sigTitle">
+    <canvas class="obs-stars" id="obsStars" aria-hidden="true"></canvas>
     <div class="obs-head">
       <div>
         <div class="eyebrow gold">SPACE WEATHER · LIVE SIGNALS</div>
@@ -151,6 +153,17 @@
         </div>
         <div class="obs-updated"><span class="pulse" id="sigPulse"></span><span id="sigUpdated">Connecting to NOAA SWPC…</span><button class="obs-refresh" id="sigRefresh" type="button" aria-label="Refresh live data">↻</button></div>
       </div>
+    </div>
+
+
+    <div class="mc-strip" id="mcStrip" data-level="none" role="status">
+      <div class="mc-live"><span class="mc-dot" id="mcDot"></span><b>LIVE</b></div>
+      <div class="mc-cell"><small>CONDITIONS</small><strong id="mcStatus">CHECKING…</strong></div>
+      <div class="mc-cell"><small>NOAA FEEDS</small><strong id="mcFeeds">—</strong></div>
+      <div class="mc-cell"><small>CHECKED</small><strong id="mcAgo">—</strong></div>
+      <div class="mc-cell"><small>FRESHEST SAMPLE</small><strong id="mcFresh">—</strong></div>
+      <div class="mc-cell"><small>NEXT REFRESH</small><strong id="mcNext">—</strong></div>
+      <p class="mc-summary" id="mcSummary">Connecting to the live feeds…</p>
     </div>
 
     <div class="obs-hero hex-frame" id="sunEarthHero">
@@ -175,6 +188,7 @@
           <img id="heroEarth" alt="Earth from NASA EPIC (DSCOVR)" />
           <div class="aurora-ring" aria-hidden="true"></div>
           <div class="magneto" aria-hidden="true"></div>
+          <svg class="magsvg" viewBox="-90 -50 320 300" aria-hidden="true"><path id="magBow" d=""/><path id="magPause" d=""/><path class="fieldline" d="M100,100 m-60,0 a60,30 0 1,1 120,0"/><path class="fieldline" d="M100,100 m-60,0 a60,30 0 1,0 120,0"/><path class="fieldline" d="M100,100 m-80,0 a80,48 0 1,1 160,0"/><path class="fieldline" d="M100,100 m-80,0 a80,48 0 1,0 160,0"/></svg>
         </div>
         <span class="hero-tag" id="heroEarthTag">EARTH · NASA EPIC</span>
       </div>
@@ -184,11 +198,35 @@
       <div class="hero-caption" id="heroCaption">Sun: latest NASA SDO/AIA 171 Å image (<a href="https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_0171.jpg" target="_blank" rel="noopener noreferrer">full image with capture time ↗</a>). Earth: NASA EPIC photo<span id="earthDate"></span>. The particle stream, CME glow and aurora ring are <b>illustration, not to scale</b>; the numbers are live.</div>
     </div>
 
+
+    <section class="gauge-board" id="gaugeBoard" aria-labelledby="gbTitle">
+      <header class="gb-head"><div><div class="eyebrow gold">INSTRUMENT PANEL · RIGHT NOW</div><h3 id="gbTitle">Five vital signs of space weather</h3></div><p>Color rings show calm (green), busy (honey), strong (amber) and storm (red) levels. Needles move to NOAA's newest reading.</p></header>
+      <div class="gauges" id="gauges"></div>
+    </section>
+
+    <div class="eyebrow trend-eyebrow">LAST 24 HOURS · TRENDS</div>
     <div class="stat-row" id="statRow">
       <article class="stat-card" id="statWind"><header><span class="stat-ico">≋</span><span>Solar wind speed</span></header><div class="stat-val"><b>—</b><small>km/s</small></div><div class="stat-note">Loading NOAA real-time solar wind…</div><svg class="spark" viewBox="0 0 200 48" preserveAspectRatio="none"></svg><footer>24 h · NOAA SWPC RTSW</footer></article>
       <article class="stat-card" id="statKp"><header><span class="stat-ico">◎</span><span>Planetary Kp index</span></header><div class="stat-val"><b>—</b><small>/ 9</small></div><div class="stat-note">Loading NOAA Kp…</div><svg class="spark bars" viewBox="0 0 200 48" preserveAspectRatio="none"></svg><footer>7 days of 3-hour Kp · NOAA SWPC</footer></article>
       <article class="stat-card" id="statProton"><header><span class="stat-ico">✳</span><span>Proton flux ≥10 MeV</span></header><div class="stat-val"><b>—</b><small>pfu</small></div><div class="stat-note">Loading GOES protons…</div><svg class="spark" viewBox="0 0 200 48" preserveAspectRatio="none"></svg><footer>24 h · GOES primary · S1 at 10 pfu</footer></article>
       <article class="stat-card" id="statXray"><header><span class="stat-ico">☀</span><span>X-ray flare class</span></header><div class="stat-val"><b>—</b><small></small></div><div class="stat-note">Loading GOES X-rays…</div><svg class="spark" viewBox="0 0 200 48" preserveAspectRatio="none"></svg><footer>24 h · GOES 0.1–0.8 nm</footer></article>
+    </div>
+
+    <div class="obs-grid one" id="issBandGrid">
+      <article class="obs-panel" id="issPanel">
+        <header class="panel-h"><div><div class="eyebrow">INTERNATIONAL SPACE STATION · LIVE</div><h3>Where the ISS is right now</h3></div><div class="legend iss-legend"><span class="lg-trail">Flown</span><span class="lg-ahead">Next ~90 min</span><span class="lg-you">You</span></div></header>
+        <div class="iss-body"><div class="iss-map-wrap"><svg id="issMap" viewBox="0 0 360 180" preserveAspectRatio="xMidYMid slice" role="img" aria-label="World map with the live ISS position and ground track"></svg><div class="iss-empty" id="issEmpty">Loading the ISS position…</div></div>
+        <div class="iss-side"><div class="iss-readout"><div><small>LATITUDE</small><b id="issLat">—</b></div><div><small>LONGITUDE</small><b id="issLon">—</b></div><div><small>ALTITUDE</small><b id="issAltR">—</b></div><div><small>SPEED</small><b id="issSpd">—</b></div><div><small>FROM YOU</small><b id="issDist">—</b></div></div>
+        <p class="iss-say" id="issSay">Waiting for the ISS position…</p></div></div>
+        <footer class="panel-f"><span id="issStamp">—</span><a href="https://wheretheiss.at/" target="_blank" rel="noopener noreferrer">Source: wheretheiss.at ↗</a></footer>
+      </article>
+      <article class="obs-panel" id="auroraBandPanel">
+        <header class="panel-h"><div><div class="eyebrow">AURORA-CHANCE BAND · <span id="bandWhere">YOUR SKY</span></div><h3>How far toward you the lights reach</h3></div></header>
+        <div class="band-body"><div class="band-left"><div class="band-big"><strong id="bandHere">—</strong><span>chance of aurora overhead</span></div>
+        <p class="band-say" id="bandSay">Waiting for the NOAA aurora model…</p></div>
+        <div class="band-wrap"><svg id="auroraBand" viewBox="0 0 640 100" role="img" aria-label="Aurora probability by latitude along your longitude"></svg><div id="bandEmpty">Loading the NOAA aurora model…</div></div></div>
+        <footer class="panel-f"><span id="bandStamp">—</span><a href="https://www.swpc.noaa.gov/products/aurora-30-minute-forecast" target="_blank" rel="noopener noreferrer">Source: NOAA SWPC OVATION ↗</a></footer>
+      </article>
     </div>
 
     <div class="obs-grid two">
@@ -312,6 +350,7 @@
 <script src="app.js" defer></script>
 <script src="location.js" defer></script>
 <script src="observatory.js" defer></script>
+<script src="signals-vamp.js?v=1" defer></script>
 <script src="lessons.js" defer></script>
 <script src="v4/config.js"></script>
 <script type="module" src="v4/astra3d.min.js"></script>

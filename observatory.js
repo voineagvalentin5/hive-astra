@@ -155,12 +155,13 @@ function setStamp(){const ok=Object.values(status).filter(s=>s.ok).length,n=Obje
   const fail=Object.entries(status).filter(([,s])=>!s.ok).map(([k])=>k);
   $('sigUpdated').textContent=newest?`Updated ${fmtET(newest)} · ${ok}/${n} NOAA feeds live${fail.length?` · unavailable: ${fail.join(', ')}`:''}`:`${ok}/${n} NOAA feeds responding`;
   $('sigPulse').className='pulse '+(ok===n?'ok':ok?'':'bad');document.documentElement.dataset.sigFeeds=ok+'/'+n;}
+let loadStarted=0;
 let loadingSignals=false;
-async function loadSignals(){if(loadingSignals)return;loadingSignals=true;stamps.length=0;
+async function loadSignals(){if(loadingSignals)return;loadingSignals=true;stamps.length=0;loadStarted=Date.now();
   $('sigUpdated').textContent='Fetching NOAA SWPC feeds…';
   await Promise.all(Object.keys(FEEDS).map(load));
   [rWind,rMag,rKp,rProton,rXray,rActivity,rAurora,rKpForecast,rScales].forEach(fn=>{try{fn()}catch(e){console.error(fn.name,e)}});
-  setStamp();loadingSignals=false;document.documentElement.dataset.signalsReady='1';
+  setStamp();loadingSignals=false;window.HiveSignals={F,status,stamps:stamps.slice(),fetchedAt:Date.now(),startedAt:loadStarted};window.dispatchEvent(new Event('astra:signals'));document.documentElement.dataset.signalsReady='1';
 }
 $('heroSun')?.addEventListener('error',e=>{e.target.closest('.hero-sun').querySelector('.hero-tag').textContent='SDO IMAGE UNAVAILABLE';e.target.style.opacity=.15});
 $('sigRefresh')?.addEventListener('click',()=>{loadSignals();const s=$('heroSun');if(s)s.src=s.src.split('?')[0]+'?t='+Date.now();const a=$('auroraImg');if(a)a.src=a.src.split('?')[0]+'?t='+Date.now()});
@@ -240,8 +241,8 @@ document.querySelectorAll('.m-filters .chip').forEach(c=>c.onclick=()=>{filt=c.d
 document.querySelectorAll('.om-pt').forEach(p=>p.addEventListener('click',()=>{const id=p.dataset.m;if(id==='iss')return;sel=id;tab='overview';rList();rDetail()}));
 async function rISS(){try{const d=await getJSON('https://api.wheretheiss.at/v1/satellites/25544',10000);const t=new Date(d.timestamp*1000);
   const la=d.latitude,lo=d.longitude;$('issPos').textContent=`${Math.abs(la).toFixed(1)}°${la>=0?'N':'S'}, ${Math.abs(lo).toFixed(1)}°${lo>=0?'E':'W'}`;
-  $('issAlt').textContent=`altitude ${num(d.altitude)} km · ${num(d.velocity)} km/h · ${d.visibility||''}`;$('issUpdated').textContent=`ISS position updated ${fmtET(t,{second:'2-digit'})} · wheretheiss.at`;$('issPulse').className='pulse ok';document.documentElement.dataset.issReady='1'}
-  catch(e){$('issPos').textContent='—';$('issAlt').textContent='ISS position feed unavailable';$('issUpdated').textContent='ISS position feed unavailable';$('issPulse').className='pulse bad'}}
+  $('issAlt').textContent=`altitude ${num(d.altitude)} km · ${num(d.velocity)} km/h · ${d.visibility||''}`;$('issUpdated').textContent=`ISS position updated ${fmtET(t,{second:'2-digit'})} · wheretheiss.at`;$('issPulse').className='pulse ok';document.documentElement.dataset.issReady='1';window.HiveISS={lat:la,lon:lo,alt:d.altitude,vel:d.velocity,vis:d.visibility,t:d.timestamp,solar_lat:d.solar_lat,solar_lon:d.solar_lon};window.dispatchEvent(new Event('astra:iss'))}
+  catch(e){$('issPos').textContent='—';$('issAlt').textContent='ISS position feed unavailable';$('issUpdated').textContent='ISS position feed unavailable';$('issPulse').className='pulse bad';window.HiveISS=null;window.dispatchEvent(new Event('astra:iss'))}}
 // init
 rList();rDetail();rFeatured();rEarth();loadSignals().then(()=>{if(['parker','imap'].includes(sel)&&tab==='data')rDetail()});rISS();setInterval(rISS,15000);setInterval(()=>{if(!document.hidden)loadSignals()},5*60e3);
 let rz;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{try{if(F.xr)rXray();if(F.kpf)rKpForecast()}catch(e){}},250)});
