@@ -104,7 +104,7 @@ function readings(){
   const F=SIG?.F||{};const R={};
   const w=latest(F.wind,r=>r.active!==false&&Number.isFinite(r.proton_speed));
   const m=latest(F.mag,r=>r.active!==false&&Number.isFinite(r.bz_gsm));
-  R.wind=w?{v:w.proton_speed,t:T(w.time_tag)}:null;
+  R.wind=w?{v:w.proton_speed,temp:Number.isFinite(w.proton_temperature)?w.proton_temperature:null,t:T(w.time_tag)}:null;
   R.den=w&&Number.isFinite(w.proton_density)?{v:w.proton_density,t:T(w.time_tag)}:null;
   R.bz=m?{v:m.bz_gsm,bt:m.bt,t:T(m.time_tag)}:null;
   let kp=null;
@@ -184,7 +184,7 @@ function renderHero(R){
   const hero=$('sunEarthHero');if(!hero)return;
   const kp=R.kp?R.kp.v:null;
   hero.dataset.kp=kp==null?'none':kp>=7?'high':kp>=5?'storm':kp>=4?'active':'quiet';
-  if(window.HiveHero)window.HiveHero.update({speed:R.wind?R.wind.v:null,dens:R.den?R.den.v:null,kp,xr:R.xr?R.xr.v:null,bz:R.bz?R.bz.v:null});
+  if(window.HiveHero)window.HiveHero.update({speed:R.wind?R.wind.v:null,dens:R.den?R.den.v:null,temp:R.wind?R.wind.temp:null,kp,xr:R.xr?R.xr.v:null,bz:R.bz?R.bz.v:null,bt:R.bz&&Number.isFinite(R.bz.bt)?R.bz.bt:null});
 }
 
 /* ---------- aurora-chance band ---------- */

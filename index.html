@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" href="assets/icon.png"/>
 <link rel="stylesheet" href="styles.css"/>
 <link rel="stylesheet" href="observatory.css"/>
-<link rel="stylesheet" href="signals-vamp.css?v=2"/>
+<link rel="stylesheet" href="signals-vamp.css?v=3"/>
 <link rel="stylesheet" href="lessons.css"/>
 <link rel="stylesheet" href="v4/v4.css"/>
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-DW4D6JPPB4"></script>
@@ -178,8 +178,10 @@
         <div class="hero-callout c-wind"><small>SOLAR WIND AT L1</small><strong id="heroWind">—</strong><span id="heroWindSub">km/s · NOAA RTSW</span></div>
         <div class="hero-callout c-imf"><small>MAGNETIC FIELD (IMF)</small><strong id="heroImf">—</strong><span id="heroImfSub">Bt / Bz · nT</span></div>
         <div class="hero-callout c-kp"><small>GEOMAGNETIC Kp</small><strong id="heroKp">—</strong><span id="heroKpSub">NOAA estimated, 1-min</span></div>
+        <div class="hero-callout c-mp"><small>MAGNETOPAUSE · MODEL</small><strong id="heroMp">—</strong><span id="heroMpSub">Shue et al. 1998, from live wind</span></div>
       </div>
-      <div class="hero-caption" id="heroCaption">Sun: latest NASA SDO/AIA 171 Å image (<a href="https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_0171.jpg" target="_blank" rel="noopener noreferrer">full image with capture time ↗</a>). Earth: NASA EPIC photo<span id="earthDate"></span>. The solar-wind flow, bow shock, magnetotail, corona rays and aurora are <b>illustration, not to scale</b>. Their speed, density, glow and size follow the live numbers.</div>
+      <div class="hero-howto"><div class="hero-steps" id="heroSteps" role="group" aria-label="How the magnetosphere works, step by step"></div><p class="hero-step-text" id="heroStepText" aria-live="off"></p></div>
+      <div class="hero-caption" id="heroCaption">Sun: latest NASA SDO/AIA 171 Å image (<a href="https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_0171.jpg" target="_blank" rel="noopener noreferrer">full image with capture time ↗</a>). Earth: NASA EPIC photo<span id="earthDate"></span>. The magnetosphere drawing is an <b>illustration, not to scale</b>: Earth is enlarged and distances from Earth are compressed (drawn as distance^0.62). Field lines come from a tilted-dipole model (dipole tilt calculated for the current time). The magnetopause and bow shock sit where a model puts them for the live solar wind (Shue et al. 1998; bow shock from the fast magnetosonic Mach number). These are <b>model estimates</b>, not measurements.</div>
     </div>
 
     <section class="gauge-board" id="gaugeBoard" aria-labelledby="gbTitle">
@@ -333,8 +335,9 @@
 <script src="app.js" defer></script>
 <script src="location.js" defer></script>
 <script src="observatory.js" defer></script>
-<script src="signals-hero.js?v=2" defer></script>
-<script src="signals-vamp.js?v=2" defer></script>
+<script src="magnetosphere-model.js?v=3" defer></script>
+<script src="signals-hero.js?v=3" defer></script>
+<script src="signals-vamp.js?v=3" defer></script>
 <script src="lessons.js" defer></script>
 <script src="v4/config.js"></script>
 <script type="module" src="v4/astra3d.min.js"></script>

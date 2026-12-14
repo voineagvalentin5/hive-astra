@@ -1,193 +1,312 @@
-/* Hive Astra · Live Signals hero: Sun to Earth solar-wind flow (canvas).
-   Drawing is an ILLUSTRATION (not to scale). It is driven only by live numbers passed to HiveHero.update():
-   wind speed + density (particle speed and count, magnetopause stand-off), Kp (aurora size/glow, polar funnel),
-   Bz (polar funnel strength), X-ray flux (corona brightness, CME pulses). Missing value => no pretend data. */
+/* Hive Astra · Live Signals hero: Earth's magnetosphere, driven by live NOAA numbers (canvas).
+   Physics comes from magnetosphere-model.js (Shue 1998 magnetopause, bow-shock estimate, tilted dipole + image dipole + tail sheet).
+   Drawing is an ILLUSTRATION: distances from Earth are log-scaled and Earth is enlarged, so it is not to scale.
+   Step-through text adapted from the Hive Astra "Sun to aurora" lesson (lessons.js swJourney). */
 (()=>{
 'use strict';
 const stage=document.getElementById('heroStage'),cv=document.getElementById('heroCanvas'),hero=document.getElementById('sunEarthHero'),panel=document.getElementById('signalsPanel');
-if(!stage||!cv||!hero)return;
+const M=window.MagModel;
+if(!stage||!cv||!hero||!M)return;
 const ctx=cv.getContext('2d');
 const RM=matchMedia('(prefers-reduced-motion: reduce)');
 const sunEl=stage.querySelector('.hero-sun'),earthEl=stage.querySelector('.hero-earth');
-const S={speed:null,dens:null,kp:null,xr:null,bz:null};
-const rnd=Math.random,TAU=Math.PI*2,cl=(v,a,b)=>Math.max(a,Math.min(b,v));
-let W=0,H=0,dpr=1,mob=false,sun={x:0,y:0,r:1},earth={x:0,y:0,r:1},l1x=0;
-let P=[],FN=[],stars=[],cmes=[],raf=0,last=0,T=0,px=0,py=0,tpx=0,tpy=0,corona=.55,nextCme=0,pulse=0;
+const S={speed:null,dens:null,kp:null,xr:null,bz:null,bt:null,temp:null};
+const rnd=Math.random,TAU=Math.PI*2,D2R=Math.PI/180,cl=(v,a,b)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t,ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+const A=(r,g,b,a)=>'rgba('+r+','+g+','+b+','+Math.max(0,a).toFixed(3)+')';
+let W=0,H=0,dpr=1,mob=false,sun={x:0,y:0,r:1},E0={x:0,y:0},Rp=40,C=1.5,Ex=0,Ey=0,l1x=0;
+let P=[],stars=[],gyro=[],raf=0,last=0,T=0,px=0,py=0,tpx=0,tpy=0,corona=.55,pulse=0,step=0,stepAt=0,userStep=false,nextInject=0;
+let MD=null; // model + cached geometry
 const ray=document.createElement('canvas');ray.width=256;ray.height=48;
-(function(){const g=ray.getContext('2d'),gr=g.createLinearGradient(0,0,256,0);gr.addColorStop(0,'rgba(255,205,100,.9)');gr.addColorStop(.35,'rgba(242,169,0,.35)');gr.addColorStop(1,'rgba(200,118,0,0)');g.fillStyle=gr;g.beginPath();g.moveTo(0,24-22);g.lineTo(256,24-2);g.lineTo(256,24+2);g.lineTo(0,24+22);g.closePath();g.fill()})();
-let inView=true;
+(function(){const g=ray.getContext('2d'),gr=g.createLinearGradient(0,0,256,0);gr.addColorStop(0,'rgba(255,205,100,.9)');gr.addColorStop(.35,'rgba(242,169,0,.35)');gr.addColorStop(1,'rgba(200,118,0,0)');g.fillStyle=gr;g.beginPath();g.moveTo(0,2);g.lineTo(256,22);g.lineTo(256,26);g.lineTo(0,46);g.closePath();g.fill()})();
 const onScreen=()=>{const r=hero.getBoundingClientRect();return r.width>0&&r.bottom>0&&r.top<innerHeight};
 const visible=()=>panel&&!panel.classList.contains('hidden')&&!document.hidden&&onScreen();
 
-/* ---- geometry ---- */
+/* ---- log-radial mapping (Earth enlarged, distances compressed) ---- */
+const rmap=r=>r<=1?Rp*r:Rp*Math.pow(r,C);
+const toS=(X,Z)=>{const r=Math.hypot(X,Z)||1e-6,k=rmap(r)/r;return [E0.x-X*k,E0.y-Z*k]};
+function pathOf(pts){const p=new Path2D();pts.forEach((q,i)=>{const s=toS(q[0],q[1]);i?p.lineTo(s[0],s[1]):p.moveTo(s[0],s[1])});return p}
+
+/* ---- live model ---- */
+function buildModel(){
+  const live=S.speed!=null&&S.dens!=null;
+  const bz=S.bz!=null?S.bz:0;
+  const sh=live?M.shue(S.dens,S.speed,bz):{r0:10.5,alpha:.58,Dp:null};
+  const bs=live?M.bowShock(sh.r0,S.dens,S.speed,S.bt||0,S.temp||0):{Rbs:sh.r0*1.3,approx:true};
+  const tl=M.tilt(new Date());
+  const kp=S.kp??1;
+  const Pm={psi:tl.psi,r0:sh.r0,alpha:sh.alpha,BT:18+(bz<0?Math.min(14,-bz*1.5):0)+kp*1.5,D:cl(3-kp*.18,1.4,3)};
+  const md={live,bzLive:S.bz!=null,south:S.bz!=null&&S.bz<-0.5,north:S.bz!=null&&S.bz>=-0.5,r0:sh.r0,alpha:sh.alpha,Dp:sh.Dp,Rbs:bs.Rbs,bsApprox:bs.approx,Mach:bs.M,psi:tl.psi,dec:tl.dec,P:Pm,at:new Date()};
+  // magnetopause + bow shock curves (model coords)
+  const mpN=[],bsN=[];for(let i=0;i<=90;i++){const th=i/90*2.75;const r1=M.rShue(md.r0,md.alpha,th),r2=md.Rbs*Math.pow(2/(1+Math.cos(th)),.75);mpN.push([r1*Math.cos(th),r1*Math.sin(th)]);bsN.push([r2*Math.cos(th),r2*Math.sin(th)])}
+  md.mpN=mpN;md.bsN=bsN;
+  // field lines
+  const lines=[];
+  const lats=mob?{d:[60,66,71,75,78],n:[60,65,69,72,75,78]}:{d:[58,62,66,69.5,72.5,75,77.5,80],n:[58,62,65.5,68.5,71,73,75,77,79.5]};
+  for(const hemi of[1,-1])for(const side of[1,-1])for(const lam of(side>0?lats.d:lats.n)){
+    const f=M.foot(lam,side,hemi,md.psi),tr=M.trace(f[0],f[1],hemi>0?-1:1,Pm);
+    if(tr.closed&&hemi<0)continue; // closed lines already drawn from the north
+    lines.push({pts:tr.pts,closed:tr.closed,lam,side,hemi})}
+  md.lines=lines;
+  return md;
+}
+function screenGeometry(){
+  if(!MD)return;
+  MD.mpPathT=pathOf(MD.mpN);MD.mpPathB=pathOf(MD.mpN.map(p=>[p[0],-p[1]]));
+  MD.bsPathT=pathOf(MD.bsN);MD.bsPathB=pathOf(MD.bsN.map(p=>[p[0],-p[1]]));
+  MD.linePaths=MD.lines.map(l=>({p:pathOf(l.pts),closed:l.closed,lam:l.lam,side:l.side,scr:l.pts.map(q=>toS(q[0],q[1]))}));
+  // obstacle half-height tables in screen x (relative to E0.y): magnetopause and bow shock
+  const tab=(pts)=>{const t=new Float32Array(W+2);const sp=pts.map(q=>toS(q[0],q[1]));let nose=sp[0][0];for(let x=0;x<=W+1;x++){if(x<nose){t[x]=0;continue}let h=0;for(let i=1;i<sp.length;i++){const a=sp[i-1],b=sp[i];if((a[0]-x)*(b[0]-x)<=0&&a[0]!==b[0]){const k=(x-a[0])/(b[0]-a[0]);h=Math.max(h,E0.y-lerp(a[1],b[1],k))}}if(!h&&x>nose)h=t[x-1];t[x]=h}return t};
+  MD.hMP=tab(MD.mpN);MD.hBS=tab(MD.bsN);
+  // Van Allen belts (pure tilted dipole, |lat| < 35°)
+  const belt=(L1,L2)=>{const lm=35*D2R,out=[];for(const side of[1,-1]){const a=M.dipoleLine(L2,side,MD.psi,lm,1,36),b=M.dipoleLine(L1,side,MD.psi,lm,1,36).reverse();out.push(pathOf(a.concat(b)))}return out};
+  MD.inner=belt(1.25,2.2);MD.outer=belt(3.2,6.0);
+  MD.innerLine=[M.dipoleLine(1.7,1,MD.psi,34*D2R,1,60),M.dipoleLine(1.7,-1,MD.psi,34*D2R,1,60)].map(a=>a.map(q=>toS(q[0],q[1])));
+  MD.outerLine=[M.dipoleLine(4.4,1,MD.psi,40*D2R,1,60),M.dipoleLine(4.4,-1,MD.psi,40*D2R,1,60)].map(a=>a.map(q=>toS(q[0],q[1])));
+  // auroral field line: night-side closed line nearest the oval latitude
+  const latA=67-1.8*(S.kp??1);let best=null;for(const l of MD.linePaths)if(l.closed&&l.side<0&&(!best||Math.abs(l.lam-latA)<Math.abs(best.lam-latA)))best=l;
+  MD.auroraLine=best?best.scr:null;
+  const sx=toS(MD.r0,0);MD.noseS=sx;MD.bsNoseS=toS(MD.Rbs,0);
+  writeReadout();
+}
+function writeReadout(){
+  const v=document.getElementById('heroMp'),s=document.getElementById('heroMpSub');if(!v||!MD)return;
+  if(!MD.live){v.textContent='—';s.textContent='Needs live solar-wind density and speed';return}
+  v.textContent='≈ '+MD.r0.toFixed(1)+' Rₑ';
+  const t=MD.at.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZoneName:'short'});
+  s.textContent='Model estimate (Shue et al. 1998) · bow shock ≈ '+MD.Rbs.toFixed(1)+' Rₑ · '+t;
+  hero.dataset.mpRe=MD.r0.toFixed(2);
+}
+
+/* ---- layout ---- */
 function layout(){
   const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return false;
   W=w;H=h;dpr=Math.min(window.devicePixelRatio||1,1.5);cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.width=W+'px';cv.style.height=H+'px';
   mob=W<640;
-  const Rs=H*(mob?.5:.53),Re=H*(mob?.165:.2);
-  sun={x:Rs*(mob?-.1:.1),y:H/2,r:Rs};earth={x:W-Re*(mob?1.5:2.0)-(mob?6:14),y:H/2,r:Re};
-  const nose=earth.x-Re*2.3;l1x=sun.x+sun.r+(nose-(sun.x+sun.r))*.74;
-  hero.style.setProperty('--l1x',Math.round(l1x)+'px');
+  Rp=Math.round(H*(mob?.078:.082));C=.62;
+  E0={x:Math.round(W*(mob?.6:.57)),y:Math.round(H*.5)};
+  const Rs=H*(mob?.34:.36);sun={x:-Rs*(mob?.35:.25),y:H/2,r:Rs};
   const D=sun.r/.435;Object.assign(sunEl.style,{width:D+'px',height:D+'px',left:(sun.x-D/2)+'px',top:(sun.y-D/2)+'px'});
-  const E=Re*2;Object.assign(earthEl.style,{width:E+'px',height:E+'px',left:(earth.x-Re)+'px',top:(earth.y-Re)+'px'});
-  stars=[];const n=Math.round(W*H/2400);for(let i=0;i<n;i++){const x=rnd()*W,y=rnd()*H;if(Math.hypot(x-sun.x,y-sun.y)<sun.r*1.02||Math.hypot(x-earth.x,y-earth.y)<Re*1.05)continue;stars.push({x,y,r:rnd()*1.1+.25,p:rnd()*TAU,s:.4+rnd()*1.2,z:rnd()})}
-  const N=mob?210:500;P=Array.from({length:N},()=>spawn({},true));
-  FN=Array.from({length:70},()=>({s:rnd(),side:rnd()<.5?-1:1,k:.8+rnd()*.5,j:rnd()}));
-  cmes=[];nextCme=T+3000;
+  const Ed=Rp*2;Object.assign(earthEl.style,{width:Ed+'px',height:Ed+'px',left:(E0.x-Rp)+'px',top:(E0.y-Rp)+'px'});
+  stars=[];const n=Math.round(W*H/2600);for(let i=0;i<n;i++){const x=rnd()*W,y=rnd()*H;if(Math.hypot(x-sun.x,y-sun.y)<sun.r*1.02||Math.hypot(x-E0.x,y-E0.y)<Rp*1.05)continue;stars.push({x,y,r:rnd()*1.1+.25,p:rnd()*TAU,s:.4+rnd()*1.2,z:rnd()})}
+  MD=buildModel();screenGeometry();
+  const bsx=MD.bsNoseS[0];l1x=Math.round(sun.x+sun.r+(bsx-(sun.x+sun.r))*.45);hero.style.setProperty('--l1x',l1x+'px');
+  const N=mob?170:380;P=Array.from({length:N},()=>spawn({},true));gyro=[];
   return true;
 }
 function spawn(p,init){
-  const thMax=Math.asin(cl((H*.5+H*.06)/sun.r,0,.93));
-  const u=rnd()*2-1,th=u*thMax*.97,r0=sun.r*(.9+.08*rnd());
-  const x0=sun.x+Math.cos(th)*r0,y0=sun.y+Math.sin(th)*r0;
-  const lane=u*.82+(rnd()-.5)*.3;let ty=earth.y+lane*H*.58;
-  if(Math.abs(ty-earth.y)<16)ty=earth.y+(ty>=earth.y?1:-1)*16;
+  const thMax=Math.asin(cl((H*.5+H*.05)/sun.r,0,.95)),u=rnd()*2-1,th=u*thMax*.97,r0=sun.r*(.92+.06*rnd());
+  const x0=sun.x+Math.cos(th)*r0,y0=sun.y+Math.sin(th)*r0;let ty=E0.y+(u*.85+(rnd()-.5)*.3)*H*.6;
+  if(Math.abs(ty-E0.y)<6)ty=E0.y+(ty>=E0.y?6:-6);
   const xe=W+30,dx=xe-x0;
-  p.x0=x0;p.y0=y0;p.x1=x0+Math.cos(th)*dx*.3;p.y1=y0+Math.sin(th)*dx*.3;p.x2=x0+dx*.6;p.y2=ty;p.x3=xe;p.y3=ty;
-  p.bend=-(rnd()*.4+.8)*H*.07;p.k=.85+rnd()*.3;p.side=ty>=earth.y?1:-1;p.w=.55+rnd()*.45;p.s=init?rnd():0;p.i=P.length;return p;
+  Object.assign(p,{x0,y0,x1:x0+Math.cos(th)*dx*.25,y1:y0+Math.sin(th)*dx*.25,x2:x0+dx*.5,y2:ty,x3:xe,y3:ty,k:.85+rnd()*.3,side:ty>=E0.y?1:-1,w:.5+rnd()*.5,s:init?rnd():0,j:rnd()*TAU});return p;
 }
-/* shape of the bow shock / magnetopause at standoff R: half-height as a function of dx from Earth's centre */
-const hOf=(dx,R)=>dx<-R*1.05?0:dx<0?R*Math.sqrt(Math.max(0,1-(dx/(R*1.05))**2)):R*(1+Math.min(dx,R*5)*.07);
-let Rm=1,Rb=1,pres=1,Ex=0,Ey=0;
-function shape(){
-  const v=S.speed??400,n=S.dens??4;pres=cl((n*v*v)/(4*400*400),.25,6);
-  Rm=earth.r*cl(1.55*Math.pow(pres,-1/6),1.2,1.95);Rb=Rm*1.32;
-}
-const pt=(p,s,o)=>{const m=1-s,a=m*m*m,b=3*m*m*s,c=3*m*s*s,d=s*s*s;let x=a*p.x0+b*p.x1+c*p.x2+d*p.x3,y=a*p.y0+b*p.y1+c*p.y2+d*p.y3;y+=p.bend*6.75*s*(1-s)*(1-s);
-  const dx=x-Ex,dy=y-Ey,h=hOf(dx,Rb);o.defl=0;
-  if(h>0){const g=1/(1+(dy/(3*h))**2),ay=Math.abs(dy),ny=Ey+p.side*Math.sqrt(ay*ay+h*h*g);o.defl=Math.abs(ny-y);y=ny}
-  o.x=x;o.y=y;return o};
+// solar-wind position: bezier, then flows around the magnetopause (vertical push using the live boundary table)
+function swPos(p,s,o){const m=1-s,a=m*m*m,b=3*m*m*s,c=3*m*s*s,d=s*s*s;let x=a*p.x0+b*p.x1+c*p.x2+d*p.x3,y=a*p.y0+b*p.y1+c*p.y2+d*p.y3;
+  const xi=Math.round(x-(Ex-E0.x));o.sheath=false;
+  if(MD&&xi>=0&&xi<=W){const h=MD.hMP[xi],hb=MD.hBS[xi],dy=y-Ey;
+    if(h>0){const g=1/(1+(dy/(2.2*h))**2),ay=Math.abs(dy),ny=Ey+p.side*Math.sqrt(ay*ay+h*h*g);o.defl=Math.abs(ny-y);y=ny}else o.defl=0;
+    if(hb>0&&Math.abs(y-Ey)<hb*1.02)o.sheath=true}else o.defl=0;
+  o.x=x;o.y=y;return o}
 
 /* ---- drawing ---- */
-const A=(r,g,b,a)=>'rgba('+r+','+g+','+b+','+a.toFixed(3)+')';
 function drawStars(t){for(const s of stars){const a=(RM.matches?.5:.3+.5*(.5+.5*Math.sin(t*.001*s.s+s.p)))*(.35+.65*s.z);ctx.fillStyle=A(255,244,220,a);ctx.beginPath();ctx.arc(s.x+px*(2+s.z*5),s.y+py*(1+s.z*3),s.r,0,TAU);ctx.fill()}}
 function drawSun(t){
-  const sx=sun.x-px*4,sy=sun.y-py*3,R=sun.r,I=corona;
-  const g=ctx.createRadialGradient(sx,sy,R*.9,sx,sy,R*2.3);
-  g.addColorStop(0,A(255,205,100,.55*I));g.addColorStop(.12,A(242,169,0,.34*I));g.addColorStop(.4,A(200,118,0,.12*I));g.addColorStop(1,A(200,118,0,0));
-  ctx.fillStyle=g;ctx.beginPath();ctx.arc(sx,sy,R*2.3,0,TAU);ctx.fill();
-  // soft animated rays
-  const n=mob?22:38;
-  for(let i=0;i<n;i++){const a=-1.75+3.5*(i/(n-1))+Math.sin(i*12.9)*.03;const ph=i*1.7,len=R*(.45+.5*(.5+.5*Math.sin(t*.0006+ph)))*(.7+.5*I);const al=(.16+.16*(.5+.5*Math.sin(t*.0009+ph*1.3)))*(.5+.6*I);
+  const sx=sun.x-px*3,sy=sun.y-py*2,R=sun.r,I=corona;
+  const g=ctx.createRadialGradient(sx,sy,R*.9,sx,sy,R*2.2);g.addColorStop(0,A(255,205,100,.55*I));g.addColorStop(.12,A(242,169,0,.32*I));g.addColorStop(.4,A(200,118,0,.1*I));g.addColorStop(1,A(200,118,0,0));
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(sx,sy,R*2.2,0,TAU);ctx.fill();
+  const n=mob?18:30;for(let i=0;i<n;i++){const a=-1.6+3.2*(i/(n-1)),ph=i*1.7,len=R*(.4+.45*(.5+.5*Math.sin(t*.0006+ph)))*(.7+.5*I),al=(.15+.15*(.5+.5*Math.sin(t*.0009+ph*1.3)))*(.5+.6*I);
     ctx.save();ctx.translate(sx,sy);ctx.rotate(a);ctx.globalAlpha=cl(al,0,.6);ctx.drawImage(ray,R*.93,-R*.05*(1+(i%3)*.5),len,R*.1*(1+(i%3)*.5));ctx.restore()}
   ctx.globalAlpha=1;
 }
-function drawGuides(){
-  ctx.lineWidth=1;const n=mob?7:11;
-  for(let i=0;i<n;i++){const u=(i/(n-1))*2-1;const p={};const th=u*Math.asin(cl((H*.5+H*.06)/sun.r,0,.93))*.97;
-    const x0=sun.x+Math.cos(th)*sun.r,y0=sun.y+Math.sin(th)*sun.r,ty0=earth.y+u*.82*H*.58,ty=Math.abs(ty0-earth.y)<16?earth.y+(i%2?16:-16):ty0,xe=W+30,dx=xe-x0;
-    Object.assign(p,{x0,y0,x1:x0+Math.cos(th)*dx*.3,y1:y0+Math.sin(th)*dx*.3,x2:x0+dx*.6,y2:ty,x3:xe,y3:ty,bend:-H*.07,side:ty>=earth.y?1:-1});
-    const o={};ctx.beginPath();for(let k=0;k<=60;k++){pt(p,k/60,o);k?ctx.lineTo(o.x,o.y):ctx.moveTo(o.x,o.y)}
-    const g=ctx.createLinearGradient(x0,0,xe,0);g.addColorStop(0,A(255,211,107,.0));g.addColorStop(.2,A(255,211,107,.22));g.addColorStop(.8,A(255,211,107,.14));g.addColorStop(1,A(255,211,107,0));ctx.strokeStyle=g;ctx.stroke()}
+const hl=k=>step===k?1:0; // highlight for the step-through
+function drawBoundaries(t){
+  const dash=RM.matches?0:-(t*.02)%14;
+  // magnetosheath glow between bow shock and magnetopause (dayside)
+  const nx=MD.noseS[0],gx=ctx.createRadialGradient(nx,E0.y,2,nx,E0.y,(MD.noseS[0]-MD.bsNoseS[0])*3+20);const k=MD.live?cl(.35+(MD.Dp||1)*.25,.35,1.2):.3;
+  gx.addColorStop(0,A(255,225,160,.32*k));gx.addColorStop(.5,A(255,190,100,.1*k));gx.addColorStop(1,A(255,190,100,0));ctx.fillStyle=gx;ctx.beginPath();ctx.arc(nx,E0.y,(MD.noseS[0]-MD.bsNoseS[0])*3+20,0,TAU);ctx.fill();
+  // bow shock
+  ctx.lineWidth=8;ctx.strokeStyle=A(255,211,107,.06+.1*hl(1));ctx.stroke(MD.bsPathT);ctx.stroke(MD.bsPathB);
+  ctx.setLineDash([6,6]);ctx.lineDashOffset=dash;ctx.lineWidth=1.5+hl(1);ctx.strokeStyle=A(255,222,150,.62+.3*hl(1));ctx.stroke(MD.bsPathT);ctx.stroke(MD.bsPathB);ctx.setLineDash([]);
+  // magnetopause
+  ctx.lineWidth=9;ctx.strokeStyle=A(120,175,255,.09+.12*hl(2));ctx.stroke(MD.mpPathT);ctx.stroke(MD.mpPathB);
+  ctx.lineWidth=1.8+hl(2);ctx.strokeStyle=A(165,210,255,.8+.2*hl(2));ctx.stroke(MD.mpPathT);ctx.stroke(MD.mpPathB);
 }
-function curve(R,dir,len,steps){const pts=[],n1=Math.round(steps*.6),n2=steps-n1;for(let k=0;k<=n1;k++){const dx=-R*1.05*(1-k/n1);pts.push([Ex+dx,Ey+dir*hOf(dx,R)])}for(let k=1;k<=n2;k++){const dx=len*(k/n2);pts.push([Ex+dx,Ey+dir*hOf(dx,R)])}return pts}
-function stroke(pts,close){ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));if(close)ctx.closePath();ctx.stroke()}
-function drawMagneto(t){
-  const Re=earth.r,tail=W-Ex;
-  // magnetotail cone
-  const top=[],bot=[];for(let k=0;k<=30;k++){const dx=(tail)*(k/30);const h=Rm*(1+.07*Math.min(dx,Rm*5)/Rm);top.push([Ex+dx,Ey-h]);bot.push([Ex+dx,Ey+h])}
-  const tg=ctx.createLinearGradient(Ex,0,W,0);{const e=cl(Re*1.15/(W-Ex),0,.5);tg.addColorStop(0,A(130,180,255,0));tg.addColorStop(e,A(130,180,255,.11));tg.addColorStop(.6,A(130,180,255,.06));tg.addColorStop(1,A(130,180,255,0))}
-  ctx.save();ctx.beginPath();ctx.rect(0,0,W,H);ctx.arc(Ex,Ey,Re*1.02,0,TAU);ctx.clip('evenodd');ctx.fillStyle=tg;ctx.beginPath();top.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));bot.reverse().forEach(q=>ctx.lineTo(q[0],q[1]));ctx.closePath();ctx.fill();ctx.restore();
-  // tail field lines + plasma sheet
-  ctx.lineWidth=1.1;ctx.setLineDash([4,7]);ctx.lineDashOffset=RM.matches?0:-(t*.012)%11;
-  for(const sg of[-1,1])for(const f of[.85,1.2]){ctx.strokeStyle=A(150,200,255,.34);ctx.beginPath();ctx.moveTo(Ex+Re*.12,Ey+sg*Re*.96);ctx.bezierCurveTo(Ex+Rb*1.4,Ey+sg*Rm*1.15*f,Ex+tail*.45,Ey+sg*Rm*1.3*f,W+20,Ey+sg*Rm*1.2*f);ctx.stroke()}
-  ctx.strokeStyle=A(150,200,255,.3);ctx.beginPath();ctx.moveTo(Ex+Re,Ey);ctx.lineTo(W+20,Ey);ctx.stroke();ctx.setLineDash([]);
-  // dipole loops
-  ctx.lineWidth=1;for(const L of[1.5,2.1]){for(const side of[-1,1]){ctx.strokeStyle=A(150,200,255,side<0?.2:.26);ctx.beginPath();for(let k=0;k<=40;k++){const lam=-1.1+2.2*(k/40),r=Re*L*Math.cos(lam)**2;if(r<Re*.98)continue;const stretch=side>0?1.45:.8;const x=Ex+side*r*Math.cos(lam)*stretch,y=Ey+r*Math.sin(lam);ctx.lineTo(x,y)}ctx.stroke()}}
-  // compression glow at the nose (brighter when the wind pushes harder)
-  const gx=Ex-Rb,gg=ctx.createRadialGradient(gx,Ey,2,gx,Ey,Rb*1.1);const k=cl(.3+pres*.35,.3,1);gg.addColorStop(0,A(255,230,170,.42*k));gg.addColorStop(.5,A(255,200,110,.14*k));gg.addColorStop(1,A(255,200,110,0));
-  ctx.fillStyle=gg;ctx.beginPath();ctx.arc(gx,Ey,Rb*1.1,0,TAU);ctx.fill();
-  // bow shock (dashed honey) and magnetopause (blue)
-  const bs=[curve(Rb,-1,Re*7,70),curve(Rb,1,Re*7,70)];
-  ctx.lineWidth=7;ctx.strokeStyle=A(255,211,107,.07);bs.forEach(c=>stroke(c));
-  ctx.lineWidth=1.6;ctx.setLineDash([6,5]);ctx.lineDashOffset=RM.matches?0:-(t*.02)%11;ctx.strokeStyle=A(255,222,150,.7);bs.forEach(c=>stroke(c));ctx.setLineDash([]);
-  const mp=[curve(Rm,-1,Re*5,60),curve(Rm,1,Re*5,60)];
-  ctx.lineWidth=8;ctx.strokeStyle=A(120,175,255,.10);mp.forEach(c=>stroke(c));ctx.lineWidth=1.8;ctx.strokeStyle=A(165,210,255,.85);mp.forEach(c=>stroke(c));
-  if(!mob){ctx.font='600 9.5px Inter, sans-serif';ctx.letterSpacing='1.6px';ctx.fillStyle=A(255,222,150,.7);ctx.textAlign='right';ctx.fillText('BOW SHOCK',Ex-Rb*1.0-6,Ey-Rb*.62);ctx.fillStyle=A(165,210,255,.8);ctx.fillText('MAGNETOPAUSE',Ex-Rm*.5-4,Ey+Rm*1.0+16);ctx.fillStyle=A(150,200,255,.6);ctx.textAlign='left';ctx.fillText('MAGNETOTAIL',Math.min(W-92,Ex+Rb*2.2),Ey-Rm*1.2-8);ctx.letterSpacing='0px'}
+function drawField(t){
+  // tail lobes faint fill
+  const tg=ctx.createLinearGradient(E0.x+Rp,0,W,0);tg.addColorStop(0,A(130,180,255,0));tg.addColorStop(.3,A(130,180,255,.07+.06*hl(4)));tg.addColorStop(1,A(130,180,255,0));
+  ctx.save();ctx.fillStyle=tg;const p=new Path2D();MD.mpN.forEach((q,i)=>{const s=toS(q[0],q[1]);i?p.lineTo(s[0],s[1]):p.moveTo(s[0],s[1])});[...MD.mpN].reverse().forEach(q=>{const s=toS(q[0],-q[1]);p.lineTo(s[0],s[1])});p.closePath();ctx.fill(p);ctx.restore();
+  for(const l of MD.linePaths){
+    const a=l.closed?(l.side>0?.55:.5):.3;const boost=(l.closed?0:hl(4)*.25)+(l.side<0?hl(4)*.15:0);
+    ctx.lineWidth=l.closed?1.25:1;ctx.strokeStyle=A(165,210,255,a+boost);ctx.stroke(l.p)}
 }
-function drawL1(){
-  ctx.save();ctx.setLineDash([3,6]);ctx.strokeStyle=A(255,211,107,.35);ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(l1x,H*.1);ctx.lineTo(l1x,H*.9);ctx.stroke();ctx.setLineDash([]);
-  ctx.fillStyle=A(255,211,107,.9);ctx.beginPath();ctx.arc(l1x,H*.5,3.2,0,TAU);ctx.fill();ctx.strokeStyle=A(255,211,107,.5);ctx.beginPath();ctx.arc(l1x,H*.5,7,0,TAU);ctx.stroke();
-  ctx.font='600 9.5px Inter, sans-serif';ctx.letterSpacing='1.6px';ctx.fillStyle=A(255,211,107,.75);ctx.textAlign='center';ctx.fillText(mob?'L1':'L1 · WIND SENSORS',l1x,H-16);ctx.letterSpacing='0px';ctx.restore();
+function drawBelts(t){
+  const b=.75+.25*hl(5)+(RM.matches?0:.08*Math.sin(t*.0012));
+  ctx.fillStyle=A(200,118,0,.22*b);MD.inner.forEach(p=>ctx.fill(p));
+  ctx.fillStyle=A(242,169,0,.13*b);MD.outer.forEach(p=>ctx.fill(p));
 }
-function drawParticles(dt){
-  const v=S.speed,live=v!=null,sp=live?cl(v,200,1000):400;
-  const act=Math.floor(P.length*cl(.5+(S.dens??4)/20,.5,1));
-  const rate=(sp/400)/(mob?4.6:7)*dt/1000,ds=(sp/400)*(mob?.05:.04)+.012;
-  const buckets=[[[],[],[],[]],[[],[],[],[]]],o={},o2={};
-  const base=live?1:.35;
-  for(let i=0;i<act;i++){const p=P[i];if(!RM.matches){p.s+=rate*p.k;if(p.s>=1)spawn(p,false)}
-    const s=p.s;pt(p,s,o);const a=Math.min(1,s/.07)*Math.min(1,(1-s)/.08)*p.w*base;if(a<=.02)continue;
-    pt(p,Math.max(0,s-ds),o2);
-    const hot=o.defl>3?1:0,boost=1+Math.min(1,o.defl/(Rb*.5)),al=Math.min(1,a*boost);
-    buckets[hot][Math.min(3,Math.floor(al*4))].push(o2.x,o2.y,o.x,o.y)}
-  ctx.lineCap='round';ctx.lineWidth=mob?1.5:1.9;
-  for(let h=0;h<2;h++)for(let b=0;b<4;b++){const a=buckets[h][b];if(!a.length)continue;ctx.strokeStyle=h?A(255,240,205,(b+1)/4.2):A(255,208,105,(b+1.1)/4.4);ctx.beginPath();for(let k=0;k<a.length;k+=4){ctx.moveTo(a[k],a[k+1]);ctx.lineTo(a[k+2],a[k+3])}ctx.stroke()}
-  ctx.lineCap='butt';
+function drawAxes(){
+  const L=Rp*1.55;
+  const ax=(ang,dash,col,lab)=>{const dx=Math.sin(ang),dz=Math.cos(ang);ctx.setLineDash(dash);ctx.strokeStyle=col;ctx.lineWidth=1.1;ctx.beginPath();ctx.moveTo(Ex+dx*L,Ey-dz*L);ctx.lineTo(Ex-dx*L,Ey+dz*L);ctx.stroke();ctx.setLineDash([]);
+    if(!mob&&lab){ctx.font='600 9px Inter, sans-serif';ctx.letterSpacing='1.2px';ctx.fillStyle=col;ctx.textAlign='center';ctx.fillText(lab,Ex+dx*(L+10)*-1+0,Ey-dz*(L+10)-0)}};
+  // screen: X toward Sun is LEFT, so a positive tilt leans left
+  ax(-MD.dec,[3,4],A(236,232,223,.45),'SPIN AXIS');
+  ax(-MD.psi,[],A(255,211,107,.8),null);
+  if(!mob){const dx=Math.sin(-MD.psi),dz=Math.cos(-MD.psi);ctx.font='600 9px Inter, sans-serif';ctx.letterSpacing='1.2px';ctx.fillStyle=A(255,211,107,.85);ctx.textAlign='center';ctx.fillText('MAGNETIC AXIS',Ex-dx*(L+12),Ey+dz*(L+14));ctx.letterSpacing='0px'}
 }
-function drawFunnel(dt){
-  const kp=S.kp??0,bzf=S.bz!=null&&S.bz<0?1+cl(-S.bz/10,0,1):1,n=Math.min(FN.length,Math.floor((8+kp*6)*bzf)),Re=earth.r;
-  ctx.lineWidth=1.8;ctx.lineCap='round';
-  for(let i=0;i<n;i++){const f=FN[i];if(!RM.matches){f.s+=dt/1000*.5*f.k;if(f.s>=1){f.s=0;f.side=rnd()<.5?-1:1;f.k=.8+rnd()*.5;f.j=rnd()}}
-    const sg=f.side,sx=Ex-Rb*(.45+.25*f.j),sy=Ey+sg*hOf(-Rb*(.45+.25*f.j),Rb),ex=Ex+Re*(f.j-.5)*.5,ey=Ey+sg*Re*.93;
-    const b=(s)=>{const m=1-s;return[m*m*m*sx+3*m*m*s*(sx+Rb*.1)+3*m*s*s*(ex-Re*.3)+s*s*s*ex,m*m*m*sy+3*m*m*s*(sy+sg*Rb*.05)+3*m*s*s*(Ey+sg*(Re+Rm*.55))+s*s*s*ey]};
-    const s=f.s,p1=b(s),p0=b(Math.max(0,s-.07));const a=Math.min(1,s/.12)*Math.min(1,(1-s)/.1);
-    ctx.strokeStyle=A(190,255,215,.85*a);ctx.beginPath();ctx.moveTo(p0[0],p0[1]);ctx.lineTo(p1[0],p1[1]);ctx.stroke();
-    if(s>.92)pulse=Math.min(1,pulse+.02)}
-  ctx.lineCap='butt';pulse*=.96;
+function shade(){ // night side of Earth (Sun is to the left)
+  ctx.save();ctx.beginPath();ctx.arc(Ex,Ey,Rp*1.005,0,TAU);ctx.clip();const g=ctx.createLinearGradient(Ex-Rp*.15,0,Ex+Rp,0);g.addColorStop(0,'rgba(4,6,12,0)');g.addColorStop(.35,'rgba(4,6,12,.55)');g.addColorStop(1,'rgba(4,6,12,.8)');ctx.fillStyle=g;ctx.fillRect(Ex-Rp,Ey-Rp,Rp*2,Rp*2);ctx.restore();
+  const rg=ctx.createRadialGradient(Ex,Ey,Rp*.98,Ex,Ey,Rp*1.25);rg.addColorStop(0,A(130,190,255,.4));rg.addColorStop(1,A(130,190,255,0));ctx.fillStyle=rg;ctx.beginPath();ctx.arc(Ex,Ey,Rp*1.25,0,TAU);ctx.fill();
 }
 function drawAurora(t){
-  const kp=S.kp;if(kp==null)return;const I=.04+.96*Math.pow(cl(kp/9,0,1),.8),Re=earth.r;if(kp<.4)return;
-  for(const sg of[-1,1]){
-    const rx=Re*(.32+kp*.048),ry=rx*.3,cy=Ey+sg*Re*(.86-.01*kp);
-    ctx.save();ctx.beginPath();ctx.arc(Ex,Ey,Re*1.16,0,TAU);ctx.clip();
-    const gg=ctx.createRadialGradient(Ex,cy,2,Ex,cy,rx*1.7);gg.addColorStop(0,A(120,255,170,.32*I*(sg<0?1:.7)));gg.addColorStop(1,A(120,255,170,0));ctx.fillStyle=gg;ctx.beginPath();ctx.arc(Ex,cy,rx*1.7,0,TAU);ctx.fill();
-    // curtains
-    const nC=mob?18:30;for(let i=0;i<nC;i++){const a=Math.PI+Math.PI*(i/(nC-1));const fl=.55+.45*Math.sin(t*.003*(1+(i%4)*.3)+i*1.9+(RM.matches?0:0));
-      const x=Ex+Math.cos(a)*rx;const yy=cy+(sg<0?-1:1)*Math.abs(Math.sin(a))*ry;const len=(5+16*I)*(.6+.8*fl);
-      const gr=ctx.createLinearGradient(x,yy,x,yy+sg*len);gr.addColorStop(0,A(140,255,185,.7*I*fl));gr.addColorStop(1,A(140,255,185,0));ctx.strokeStyle=gr;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,yy);ctx.lineTo(x,yy+sg*len);ctx.stroke()}
-    ctx.lineWidth=2.4+I*2.2;ctx.strokeStyle=A(150,255,190,(.35+.5*I)*(sg<0?1:.75)*(1+.25*pulse));ctx.shadowColor=A(110,255,170,.9);ctx.shadowBlur=14*I;
-    ctx.globalAlpha=.3;ctx.beginPath();ctx.ellipse(Ex,cy,rx,ry,0,0,TAU);ctx.stroke();ctx.globalAlpha=1;ctx.beginPath();ctx.ellipse(Ex,cy,rx,ry,0,sg<0?Math.PI:0,sg<0?TAU:Math.PI);ctx.stroke();
-    if(kp>=7){ctx.strokeStyle=A(255,110,170,.35);ctx.beginPath();ctx.ellipse(Ex,cy-sg*5,rx*.95,ry*.95,0,0,TAU);ctx.stroke()}
+  const kp=S.kp;if(kp==null)return;const I=cl(.12+.88*Math.pow(kp/9,.7),0,1)*(1+.6*pulse+.3*hl(5));
+  const lat=(67-1.8*kp)*D2R,c=Math.PI/2-lat;
+  for(const hemi of[1,-1]){
+    const ang=-MD.psi+(hemi<0?Math.PI:0),dx=Math.sin(ang),dz=Math.cos(ang);
+    const cx=Ex+dx*Rp*Math.cos(c),cy=Ey-dz*Rp*Math.cos(c),rx=Rp*Math.sin(c),ry=rx*.28;
+    ctx.save();ctx.translate(cx,cy);ctx.rotate(Math.atan2(dx,dz)*-1+0);ctx.rotate(0);
+    ctx.rotate(0);
+    const gg=ctx.createRadialGradient(0,0,1,0,0,rx*1.5);gg.addColorStop(0,A(120,255,170,.25*I));gg.addColorStop(1,A(120,255,170,0));ctx.fillStyle=gg;ctx.beginPath();ctx.ellipse(0,0,rx*1.5,ry*2.4,0,0,TAU);ctx.fill();
+    ctx.lineWidth=2+2.2*I;ctx.strokeStyle=A(150,255,190,.3+.55*I);ctx.shadowColor=A(110,255,170,.9);ctx.shadowBlur=12*I;ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,0,TAU);ctx.stroke();
+    if(kp>=7){ctx.strokeStyle=A(255,110,170,.35);ctx.beginPath();ctx.ellipse(0,-3*hemi,rx*.95,ry*.95,0,0,TAU);ctx.stroke()}
     ctx.restore()}
-  // atmosphere rim
-  const rg=ctx.createRadialGradient(Ex,Ey,Re*.98,Ex,Ey,Re*1.22);rg.addColorStop(0,A(130,190,255,.35));rg.addColorStop(1,A(130,190,255,0));ctx.fillStyle=rg;ctx.beginPath();ctx.arc(Ex,Ey,Re*1.22,0,TAU);ctx.fill();
 }
-function drawCme(dt){
-  for(let i=cmes.length-1;i>=0;i--){const c=cmes[i];c.r+=c.v*dt/1000;const life=(c.r-sun.r)/(earth.x-earth.r*2.4-sun.r);if(life>=1){cmes.splice(i,1);continue}
-    const al=cl(Math.min(1,life*6)*(1-life),0,1),sx=sun.x,sy=sun.y;
-    ctx.lineCap='round';for(const[w,a] of[[34,.06],[16,.12],[5,.3]]){ctx.lineWidth=w;ctx.strokeStyle=A(255,190,80,a*al*c.m);ctx.beginPath();ctx.arc(sx,sy,c.r,c.a-c.w,c.a+c.w);ctx.stroke()}ctx.lineCap='butt'}
+function drawWind(dt){
+  const v=S.speed,live=v!=null,sp=live?cl(v,200,1000):400,act=Math.floor(P.length*cl(.5+(S.dens??4)/20,.5,1));
+  const rate=(sp/400)/(mob?4.6:7)*dt/1000,ds=(sp/400)*(mob?.045:.036)+.01;
+  const buckets=[[[],[],[],[]],[[],[],[],[]]],o={},o2={},base=live?1:.35;
+  for(let i=0;i<act;i++){const p=P[i];
+    if(!RM.matches){swPos(p,p.s,o);p.s+=rate*p.k*(o.sheath?.5:1);if(p.s>=1)spawn(p,false)}
+    const s=p.s;swPos(p,s,o);const a=Math.min(1,s/.06)*Math.min(1,(1-s)/.08)*p.w*base*(.8+.4*hl(0));if(a<=.02)continue;
+    swPos(p,Math.max(0,s-ds*(o.sheath?.5:1)),o2);
+    let jx=0,jy=0;if(o.sheath&&!RM.matches){jx=Math.sin(T*.02+p.j)*1.2;jy=Math.cos(T*.017+p.j)*1.2}
+    const hot=o.sheath?1:0,al=Math.min(1,a*(1+Math.min(1,o.defl/(Rp*2))));
+    buckets[hot][Math.min(3,Math.floor(al*4))].push(o2.x,o2.y,o.x+jx,o.y+jy)}
+  ctx.lineCap='round';ctx.lineWidth=mob?1.4:1.7;
+  for(let h=0;h<2;h++)for(let b=0;b<4;b++){const a=buckets[h][b];if(!a.length)continue;ctx.strokeStyle=h?A(255,240,210,(b+1)/4.4):A(255,208,105,(b+1.1)/4.4);ctx.beginPath();for(let k=0;k<a.length;k+=4){ctx.moveTo(a[k],a[k+1]);ctx.lineTo(a[k+2],a[k+3])}ctx.stroke()}
+  ctx.lineCap='butt';
+}
+// IMF lines carried by the wind, draped over the magnetopause; chevrons show the live Bz direction
+function drawIMF(t){
+  if(S.bz==null)return;const sp=cl(S.speed??400,200,1000),period=(mob?9:13)*400/sp,n=mob?4:6,up=S.bz>=0;
+  ctx.lineWidth=1.1;
+  for(let i=0;i<n;i++){const ph=((RM.matches?.5:t/1000/period)+i/n)%1;const x=lerp(sun.x+sun.r*.9,W+20,ph);if(x>W)continue;
+    const xi=Math.round(x-(Ex-E0.x));const h=MD&&xi>=0&&xi<=W?MD.hMP[xi]:0;
+    const fade=Math.min(1,ph*6)*Math.min(1,(1-ph)*6)*(.5+.5*hl(0)+.3*hl(3));
+    // with southward Bz, lines that reach the nose reconnect (they fade into the Dungey cycle drawn below)
+    const nose=MD?MD.noseS[0]:W;const recon=MD&&MD.south&&x>nose-6?Math.max(0,1-(x-nose+6)/30):1;
+    ctx.strokeStyle=A(255,211,107,.24*fade*recon);ctx.beginPath();
+    for(let k=0;k<=40;k++){const y0=lerp(-10,H+10,k/40),dy=y0-Ey;let y=y0,xx=x;if(h>0){const g=1/(1+(dy/(1.6*h))**2);y=Ey+Math.sign(dy||1)*Math.sqrt(dy*dy+h*h*g);xx=x-(h*g*.25)}k?ctx.lineTo(xx,y):ctx.moveTo(xx,y)}ctx.stroke();
+    if(fade*recon>.2){ctx.fillStyle=A(255,211,107,.6*fade*recon);for(const yy of[H*.12,H*.88]){ctx.beginPath();if(up){ctx.moveTo(x-4,yy+3);ctx.lineTo(x,yy-3);ctx.lineTo(x+4,yy+3)}else{ctx.moveTo(x-4,yy-3);ctx.lineTo(x,yy+3);ctx.lineTo(x+4,yy-3)}ctx.fill()}}}
+}
+// Dungey cycle (southward Bz): dayside reconnection -> open lines over the poles -> tail reconnection -> snap back
+function catmull(pts,n=10){const out=[];for(let i=0;i<pts.length-1;i++){const p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)];for(let k=0;k<n;k++){const t=k/n,t2=t*t,t3=t2*t;out.push([.5*((2*p1[0])+(-p0[0]+p2[0])*t+(2*p0[0]-5*p1[0]+4*p2[0]-p3[0])*t2+(-p0[0]+3*p1[0]-3*p2[0]+p3[0])*t3),.5*((2*p1[1])+(-p0[1]+p2[1])*t+(2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*t2+(-p0[1]+3*p1[1]-3*p2[1]+p3[1])*t3)])}}out.push(pts[pts.length-1]);return out}
+function mpZ(X){const a=MD.mpN;for(let i=1;i<a.length;i++){if((a[i-1][0]-X)*(a[i][0]-X)<=0){const k=(X-a[i-1][0])/((a[i][0]-a[i-1][0])||1);return lerp(a[i-1][1],a[i][1],k)}}return a[a.length-1][1]}
+function flash(x,y,k,col){if(k<=0)return;const r=6+26*(1-k);const g=ctx.createRadialGradient(x,y,0,x,y,r*1.8);g.addColorStop(0,A(255,255,235,.9*k));g.addColorStop(.4,A(col[0],col[1],col[2],.5*k));g.addColorStop(1,A(col[0],col[1],col[2],0));ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r*1.8,0,TAU);ctx.fill();ctx.strokeStyle=A(255,240,200,.7*k);ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.stroke()}
+function strokeModel(pts,col,w){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();pts.forEach((q,i)=>{const s=toS(q[0],q[1]);i?ctx.lineTo(s[0]+(Ex-E0.x),s[1]+(Ey-E0.y)):ctx.moveTo(s[0]+(Ex-E0.x),s[1]+(Ey-E0.y))});ctx.stroke()}
+function drawDungey(t){
+  if(!MD||!MD.south)return;
+  const bz=-S.bz,sp=cl(S.speed??400,250,900),period=cl(16/((bz/5)*(sp/400)),7,22),nT=3,psi=MD.psi,r0=MD.r0,Xx=-24;
+  for(let k=0;k<nT;k++){const ph=((RM.matches?(.4+k*.21):t/1000/period+k/nT))%1;
+    const tubeA=.75;
+    if(ph<.2){const e=ph/.2;if(e>.75){const s=toS(r0,0);flash(s[0]+(Ex-E0.x),s[1]+(Ey-E0.y),(1-e)*4*(.6+.4*hl(3)),[255,211,107])}continue}
+    if(ph<.62){const e=ease((ph-.2)/.42);
+      for(const hemi of[1,-1]){const f=M.foot(lerp(77,84,e),lerp(1,-1,e)>0?1:-1,hemi,psi);const footLat=lerp(77,86,e),side=e<.45?1:-1;const ff=M.foot(side>0?lerp(77,89,e/.45):lerp(89,80,(e-.45)/.55),side,hemi,psi);
+        const Xt=lerp(r0*.6,-45,e),zl=mpZ(Xt)*.62;
+        const a2=[ff[0]*2.2,ff[1]*2.2],mx=(a2[0]+Xt)/2,mz=Math.min(mpZ(mx)*.9,(Math.abs(a2[1])+zl)/2*1.2);const pts=[ff,a2,[mx,hemi*mz],[Xt,hemi*zl],[Xt-3,hemi*(mpZ(Xt-3)+2)],[Xt-10,hemi*(mpZ(Xt-10)+7)]];
+        strokeModel(catmull(pts,8),A(242,169,0,(.55+.35*hl(3))*Math.min(1,(1-e)*4+.2)),1.6+hl(3))}continue}
+    if(ph<.74){const e=(ph-.62)/.12;
+      for(const hemi of[1,-1]){const ff=M.foot(80,-1,hemi,psi);const zl=lerp(mpZ(-45)*.62,.4,e);const pts=[ff,[ff[0]*2.4,ff[1]*2.4],[-8,hemi*lerp(mpZ(-8)*.7,mpZ(-8)*.45,e)],[Xx,hemi*zl],[-45,hemi*lerp(mpZ(-45)*.62,.2,e)]];strokeModel(catmull(pts,8),A(242,169,0,.7+.25*hl(4)),1.6+hl(4))}
+      if(e>.7){const z=-Xx*Math.tan(psi)*0+(8*Math.tan(psi));const s=toS(Xx,z);flash(s[0]+(Ex-E0.x),s[1]+(Ey-E0.y),(1-e)*3.3,[165,210,255])}
+      continue}
+    const e=ease((ph-.74)/.26);const L=lerp(-Xx,7,e),st=lerp(1.6,1,e);
+    const pts=M.dipoleLine(L,-1,psi,Math.acos(Math.sqrt(1/L))*.999,st,50);
+    strokeModel(pts,A(190,230,255,.85*(1-e*.7)),1.7);
+    if(ph>.74&&!injected[k]){injected[k]=1;inject(12,true)}
+    if(ph<.74)injected[k]=0}
+}
+const injected=[0,0,0];
+/* gyrating particles: spiral along field lines (belt bounce + auroral precipitation) */
+function polyAt(pl,s){const n=pl.length-1,f=cl(s,0,1)*n,i=Math.min(n-1,Math.floor(f)),k=f-i,a=pl[i],b=pl[i+1];return [lerp(a[0],b[0],k),lerp(a[1],b[1],k),b[0]-a[0],b[1]-a[1]]}
+function inject(n,burst){if(!MD||!MD.auroraLine)return;for(let i=0;i<n;i++){const toN=rnd()<.5;gyro.push({kind:'aur',s:.5+(rnd()-.5)*.12,dir:toN?-1:1,v:(.16+rnd()*.12),ph:rnd()*TAU,life:1,b:burst})}}
+function seedBelts(){if(!MD)return;for(let i=gyro.filter(g=>g.kind==='belt').length;i<(mob?10:18);i++){const inner=rnd()<.4;gyro.push({kind:'belt',inner,side:rnd()<.5?0:1,ph:rnd()*TAU,bp:rnd()*TAU,bw:.6+rnd()*.5,drift:rnd()*TAU})}}
+function drawGyro(dt,t){
+  if(!MD)return;seedBelts();
+  const kp=S.kp??0;if(!RM.matches&&t>nextInject){inject(MD.south?3:1,false);nextInject=t+cl(2600-kp*230,600,2600)}
+  const ox=Ex-E0.x,oy=Ey-E0.y;ctx.lineCap='round';
+  for(let i=gyro.length-1;i>=0;i--){const g=gyro[i];let pl,s,amp,col;
+    if(g.kind==='belt'){pl=(g.inner?MD.innerLine:MD.outerLine)[g.side];if(!RM.matches){g.bp+=dt/1000*g.bw*2.2;g.drift+=dt/1000*.35}s=.5+.36*Math.sin(g.bp);amp=(g.inner?1.6:2.6)*(.45+.55*Math.cos((s-.5)*Math.PI));col=g.inner?[255,170,60]:[255,214,120];
+      var alpha=.35+.45*(.5+.5*Math.sin(g.drift))}
+    else{pl=MD.auroraLine;if(!pl){gyro.splice(i,1);continue}if(!RM.matches)g.s+=g.dir*g.v*dt/1000;s=g.s;if(s<=0.005||s>=.995){gyro.splice(i,1);pulse=Math.min(1,pulse+(g.b?.12:.06));continue}const toEnd=g.dir<0?s:1-s;amp=3.2*Math.pow(cl(toEnd*2,0,1),1.5)+.4;col=[170,255,205];var alpha=.9}
+    if(!RM.matches)g.ph+=dt/1000*(g.kind==='belt'?18:26);
+    const tr=[];for(let k=0;k<7;k++){const ss=g.kind==='belt'?.5+.36*Math.sin(g.bp-k*.05):cl(s-g.dir*k*.006,0,1);const q=polyAt(pl,ss),L=Math.hypot(q[2],q[3])||1,nx=-q[3]/L,ny=q[2]/L,o=amp*Math.sin(g.ph-k*.55);tr.push([q[0]+nx*o+ox,q[1]+ny*o+oy])}
+    for(let k=1;k<tr.length;k++){ctx.strokeStyle=A(col[0],col[1],col[2],alpha*(1-k/tr.length));ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(tr[k-1][0],tr[k-1][1]);ctx.lineTo(tr[k][0],tr[k][1]);ctx.stroke()}
+    ctx.fillStyle=A(255,255,240,alpha);ctx.beginPath();ctx.arc(tr[0][0],tr[0][1],1.5,0,TAU);ctx.fill()}
+  ctx.lineCap='butt';pulse*=Math.pow(.97,dt/16);
+}
+function drawL1(){ctx.save();ctx.setLineDash([3,6]);ctx.strokeStyle=A(255,211,107,.32);ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(l1x,H*.1);ctx.lineTo(l1x,H*.9);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle=A(255,211,107,.9);ctx.beginPath();ctx.arc(l1x,H*.5,3,0,TAU);ctx.fill();ctx.strokeStyle=A(255,211,107,.45);ctx.beginPath();ctx.arc(l1x,H*.5,7,0,TAU);ctx.stroke();ctx.restore()}
+function labels(){
+  if(mob)return;ctx.font='600 9.5px Inter, sans-serif';ctx.letterSpacing='1.5px';
+  const lab=(txt,x,y,col,al,align='center')=>{ctx.textAlign=align;ctx.fillStyle=A(col[0],col[1],col[2],al);ctx.fillText(txt,x,y)};
+  const bs=toS(MD.Rbs*.72,MD.Rbs*.95),mp=toS(MD.r0*.55,-MD.r0*1.15),ox=Ex-E0.x,oy=Ey-E0.y;
+  lab('BOW SHOCK',bs[0]+ox-4,bs[1]+oy,[255,222,150],.75+.25*hl(1),'right');
+  lab('MAGNETOPAUSE',mp[0]+ox-6,mp[1]+oy+12,[165,210,255],.8+.2*hl(2),'right');
+  const tl=toS(-30,mpZ(-30)*.55);lab('MAGNETOTAIL',Math.min(W-60,tl[0]+ox),tl[1]+oy-6,[150,200,255],.65+.3*hl(4));
+  const vb=toS(-3.6,-3.4);lab('VAN ALLEN BELTS',vb[0]+ox+8,vb[1]+oy+26,[242,169,0],.75+.25*hl(5),'left');
+  lab('L1 · WIND SENSORS',l1x,H-14,[255,211,107],.7);
+  ctx.textAlign='left';ctx.fillStyle=A(236,232,223,.55);ctx.fillText('NOT TO SCALE · EARTH ENLARGED, DISTANCES COMPRESSED',14,20);
+  if(MD.south){const s=toS(MD.r0,0);lab('DAYSIDE RECONNECTION',s[0]+ox,s[1]+oy-Rp*1.1-8,[255,211,107],.55+.4*hl(3))}
+  ctx.letterSpacing='0px';
 }
 function frame(now){
   raf=0;if(!visible()){last=0;return}
   const dt=last?Math.min(60,now-last):16;last=now;T=now;
-  // smooth targets
   const x=S.xr,tgt=x==null?.55:x>=1e-4?1.4:x>=1e-5?1.05:x>=1e-6?.78:.55;corona+=(tgt-corona)*Math.min(1,dt/600);
   px+=(tpx-px)*.06;py+=(tpy-py)*.06;
-  const act=(S.xr!=null&&S.xr>=1e-5)||(S.kp!=null&&S.kp>=5);
-  if(act&&T>nextCme&&!RM.matches){const big=S.xr!=null&&S.xr>=1e-4;cmes.push({r:sun.r*1.02,v:H*(.28+rnd()*.12),a:(rnd()-.5)*1.3,w:.35+rnd()*.3,m:big?1.4:1});nextCme=T+(big?4000:7000)+rnd()*5000}
-  render(now,dt);
-  raf=requestAnimationFrame(frame);
+  if(!userStep&&!RM.matches&&now-stepAt>5200){setStep((step+1)%6,false)}
+  render(now,dt);raf=requestAnimationFrame(frame);
 }
 function render(t,dt){
+  if(!MD)return;
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
-  Ex=earth.x+px*5;Ey=earth.y+py*3;shape();
-  earthEl.style.transform='translate('+(px*5).toFixed(1)+'px,'+(py*3).toFixed(1)+'px)';sunEl.style.transform='translate('+(-px*4).toFixed(1)+'px,'+(-py*3).toFixed(1)+'px)';
+  Ex=E0.x+px*4;Ey=E0.y+py*2.5;
+  earthEl.style.transform='translate('+(px*4).toFixed(1)+'px,'+(py*2.5).toFixed(1)+'px)';sunEl.style.transform='translate('+(-px*3).toFixed(1)+'px,'+(-py*2).toFixed(1)+'px)';
   ctx.globalCompositeOperation='source-over';drawStars(t);
-  ctx.globalCompositeOperation='lighter';
-  drawSun(t);drawGuides();drawMagneto(t);drawCme(dt);drawParticles(dt);drawFunnel(dt);drawAurora(t);
-  ctx.globalCompositeOperation='source-over';drawL1();
-  if(S.speed==null){ctx.font='600 10px Inter, sans-serif';ctx.letterSpacing='1.4px';ctx.fillStyle=A(236,232,223,.75);ctx.textAlign='center';ctx.fillText('SOLAR WIND FEED UNAVAILABLE · ILLUSTRATION ONLY',W*.5,22);ctx.letterSpacing='0px'}
+  ctx.globalCompositeOperation='lighter';drawSun(t);
+  ctx.save();ctx.translate(Ex-E0.x,Ey-E0.y);drawBoundaries(t);drawField(t);drawBelts(t);ctx.restore();
+  drawIMF(t);drawWind(dt);drawDungey(t);
+  ctx.globalCompositeOperation='source-over';shade();ctx.globalCompositeOperation='lighter';
+  drawAurora(t);drawGyro(dt,t);
+  ctx.globalCompositeOperation='source-over';drawAxes();drawL1();labels();
+  if(!MD.live){ctx.font='600 10px Inter, sans-serif';ctx.letterSpacing='1.4px';ctx.fillStyle=A(236,232,223,.8);ctx.textAlign='center';ctx.fillText('SOLAR WIND FEED UNAVAILABLE · TYPICAL SHAPE, NOT LIVE',W*.5,H-34);ctx.letterSpacing='0px'}
 }
+/* ---- step-through ---- */
+const STEPS=['Solar wind','Bow shock','Magnetopause','Reconnection','Magnetotail','Aurora'];
+const fmt=(v,d=0)=>Number.isFinite(v)?v.toLocaleString('en-US',{maximumFractionDigits:d,minimumFractionDigits:d}):'—';
+function stepText(k){
+  const v=S.speed,bz=S.bz,kp=S.kp;
+  switch(k){
+   case 0:return v!=null?'The Sun’s wind arrives at '+fmt(v)+' km/s, carrying its own magnetic field'+(bz!=null?' (Bz '+(bz>0?'+':'')+fmt(bz,1)+' nT)':'')+'.':'The solar wind streams out from the Sun, carrying its own magnetic field.';
+   case 1:return MD&&MD.live?'The wind slows suddenly at the bow shock, about '+fmt(MD.Rbs,1)+' Earth radii out (model estimate).':'The wind slows suddenly at the bow shock, well ahead of Earth.';
+   case 2:return MD&&MD.live?'Earth’s field holds its ground at the magnetopause, about '+fmt(MD.r0,1)+' Earth radii toward the Sun (Shue 1998 model, from live density, speed and Bz).':'Earth’s field holds its ground at the magnetopause.';
+   case 3:return bz==null?'The direction of the Sun’s field (Bz) is unavailable right now.':bz<-0.5?'Bz points south, so the Sun’s field links up with Earth’s on the dayside, and the joined field lines peel back over the poles.':'Bz points north, so the shield stays mostly closed and calm, and the wind slides around it.';
+   case 4:return 'The wind stretches Earth’s field into a long magnetotail. There, field lines reconnect and snap back toward Earth.';
+   case 5:return 'Charged particles spiral along field lines into the auroral ovals. The Van Allen belts hold trapped particles closer in.'+(kp!=null?' Kp now: '+fmt(kp,2)+'.':'');
+  }
+}
+function setStep(k,user){step=k;stepAt=performance.now();if(user)userStep=true;const host=document.getElementById('heroSteps');if(!host)return;host.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===k)));const p=document.getElementById('heroStepText');if(p){p.textContent=stepText(k);p.setAttribute('aria-live',user?'polite':'off')}if(RM.matches&&W)render(performance.now(),16)}
+(function buildSteps(){const host=document.getElementById('heroSteps');if(!host)return;host.innerHTML=STEPS.map((s,i)=>'<button type="button" aria-pressed="'+(i===0)+'" data-k="'+i+'"><b>'+(i+1)+'</b> '+s+'</button>').join('');host.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>setStep(+b.dataset.k,true)))})();
+
 function kick(){if(!raf&&visible()){if(RM.matches){if(W||layout())render(performance.now(),16)}else raf=requestAnimationFrame(frame)}}
-/* ---- wiring ---- */
-const ro=new ResizeObserver(()=>{if(layout())kick(),RM.matches&&render(performance.now(),16)});ro.observe(stage);
-new IntersectionObserver(es=>{inView=es[0].isIntersecting;kick()}).observe(hero);
+new ResizeObserver(()=>{if(layout()){kick();if(RM.matches)render(performance.now(),16)}}).observe(stage);
+new IntersectionObserver(()=>kick()).observe(hero);
 new MutationObserver(kick).observe(panel,{attributes:true,attributeFilter:['class']});
 document.addEventListener('visibilitychange',kick);let sc=0;addEventListener('scroll',()=>{if(!sc)sc=setTimeout(()=>{sc=0;kick()},120)},{passive:true});
 RM.addEventListener?.('change',()=>{if(RM.matches){px=py=tpx=tpy=0}kick()});
 hero.addEventListener('pointermove',e=>{if(RM.matches)return;const r=hero.getBoundingClientRect();tpx=((e.clientX-r.left)/r.width-.5)*2;tpy=((e.clientY-r.top)/r.height-.5)*2});
 hero.addEventListener('pointerleave',()=>{tpx=tpy=0});
-window.HiveHero={state:S,update(o){Object.assign(S,o);if(RM.matches&&W)render(performance.now(),16);else kick()}};
+window.HiveHero={state:S,get model(){return MD?{live:MD.live,r0:MD.r0,alpha:MD.alpha,Dp:MD.Dp,Rbs:MD.Rbs,bowApprox:MD.bsApprox,mach:MD.Mach,psiDeg:MD.psi/D2R,decDeg:MD.dec/D2R,south:MD.south,at:MD.at.toISOString(),lines:MD.lines.length}:null},
+  update(o){Object.assign(S,o);if(W){MD=buildModel();screenGeometry();gyro=gyro.filter(g=>g.kind==='belt')}setStep(step,userStep);if(RM.matches&&W)render(performance.now(),16);else kick()}};
+setStep(0,false);
 if(layout())kick();
 })();
