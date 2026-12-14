@@ -163,7 +163,7 @@ async function loadSignals(){if(loadingSignals)return;loadingSignals=true;stamps
   [rWind,rMag,rKp,rProton,rXray,rActivity,rAurora,rKpForecast,rScales].forEach(fn=>{try{fn()}catch(e){console.error(fn.name,e)}});
   setStamp();loadingSignals=false;window.HiveSignals={F,status,stamps:stamps.slice(),fetchedAt:Date.now(),startedAt:loadStarted};window.dispatchEvent(new Event('astra:signals'));document.documentElement.dataset.signalsReady='1';
 }
-$('heroSun')?.addEventListener('error',e=>{e.target.closest('.hero-sun').querySelector('.hero-tag').textContent='SDO IMAGE UNAVAILABLE';e.target.style.opacity=.15});
+$('heroSun')?.addEventListener('error',e=>{document.getElementById('heroSunTag').textContent='SDO IMAGE UNAVAILABLE';e.target.style.opacity=.15});
 $('sigRefresh')?.addEventListener('click',()=>{loadSignals();const s=$('heroSun');if(s)s.src=s.src.split('?')[0]+'?t='+Date.now();const a=$('auroraImg');if(a)a.src=a.src.split('?')[0]+'?t='+Date.now()});
 
 /* ---------- Missions (static facts from NASA pages, checked 2026-11-19) ---------- */

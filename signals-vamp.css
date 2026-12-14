@@ -19,24 +19,27 @@
 #mcStatus{color:var(--ok);letter-spacing:.04em}
 .mc-strip[data-level=active] #mcStatus{color:var(--honey)}.mc-strip[data-level=storm] #mcStatus{color:var(--bad)}.mc-strip[data-level=none] #mcStatus{color:var(--mu)}
 .mc-summary{margin:0;padding:11px 16px;font-size:12.5px;line-height:1.5;color:#d8d3c8;display:flex;align-items:center}
-/* hero reacts to Kp / wind */
-.magsvg{position:absolute;left:-90px;top:-50px;width:320px;height:300px;overflow:visible;pointer-events:none}
-.magneto{display:none}
-.magsvg path{fill:none;transition:d .9s ease}
-#magPause{stroke:rgba(160,205,255,.75);stroke-width:1.6;filter:drop-shadow(0 0 5px rgba(120,180,255,.55))}
-#magBow{stroke:rgba(255,211,107,.45);stroke-width:1.2;stroke-dasharray:5 6;animation:magDash 3s linear infinite}
-@keyframes magDash{to{stroke-dashoffset:-22}}
-.magsvg .fieldline{stroke:rgba(160,205,255,.28);stroke-width:1;stroke-dasharray:3 5;animation:magDash 5s linear infinite reverse}
-.mag-lbl{position:absolute;left:-76px;bottom:-34px;font-size:9px;letter-spacing:.12em;color:var(--dm);white-space:nowrap}
-.aurora-ring{transition:width 1.2s ease,height 1.2s ease,opacity 1.2s ease,top 1.2s ease;animation:auroraBreath 4.5s ease-in-out infinite}
-@keyframes auroraBreath{0%,100%{filter:blur(2px) brightness(.9)}50%{filter:blur(3px) brightness(1.35)}}
-.obs-hero[data-kp=storm] .aurora-ring,.obs-hero[data-kp=high] .aurora-ring{border-color:rgba(160,255,190,.8);box-shadow:0 0 34px rgba(120,255,170,.75),0 -8px 28px rgba(255,90,160,.45)}
-.obs-hero[data-kp=high] .aurora-ring{animation-duration:2.2s}
-.obs-hero[data-kp=none] .aurora-ring{border-color:rgba(160,160,160,.3);box-shadow:none}
-.hero-sun img{animation:sunBreath 9s ease-in-out infinite}
-@keyframes sunBreath{0%,100%{filter:saturate(1.15) contrast(1.05) brightness(1)}50%{filter:saturate(1.3) contrast(1.08) brightness(1.1)}}
-.hero-sun[data-flare=m] img,.hero-sun[data-flare=x] img{box-shadow:0 0 150px rgba(255,160,40,.65)}
-.hero-sun[data-flare=x]:after{box-shadow:0 0 120px 40px rgba(255,120,40,.4)}
+/* hero: Sun to Earth solar-wind flow (canvas drawn by signals-hero.js) */
+#sunEarthHero{height:auto;padding:0;display:block;margin-bottom:18px;position:relative;overflow:hidden;
+  background:radial-gradient(ellipse 55% 130% at 0% 50%,rgba(242,169,0,.16),transparent 62%),radial-gradient(ellipse 40% 100% at 100% 50%,rgba(70,120,190,.14),transparent 65%),radial-gradient(ellipse 120% 60% at 50% 100%,rgba(200,118,0,.06),transparent 70%),#08080a}
+#sunEarthHero .hero-stage{position:relative;height:400px;overflow:hidden}
+#sunEarthHero .hero-sun{position:absolute;transform:none;width:auto;height:auto}
+#sunEarthHero .hero-sun img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%;clip-path:circle(43.5% at 50% 50%);filter:saturate(1.2) contrast(1.06);box-shadow:none;animation:sunBreath 9s ease-in-out infinite}
+@keyframes sunBreath{0%,100%{filter:saturate(1.2) contrast(1.06) brightness(1)}50%{filter:saturate(1.35) contrast(1.08) brightness(1.12)}}
+#sunEarthHero .hero-sun:after{display:none}
+#sunEarthHero .hero-earth{position:absolute;right:auto;top:auto;transform:none}
+#sunEarthHero .earth-wrap{width:100%;height:100%;border-radius:50%}
+#sunEarthHero .earth-wrap img{width:100%;height:100%;border-radius:50%;object-fit:cover;transform:scale(1.13);clip-path:circle(44% at 50% 50%);box-shadow:none;background:radial-gradient(circle at 35% 35%,#1d3550,#08121d)}
+#sunEarthHero .hero-canvas{position:absolute;left:0;top:0;pointer-events:none}
+#sunEarthHero .hero-tag{position:absolute;transform:none;bottom:12px}
+#sunEarthHero .sun-tag{left:16px}
+#sunEarthHero .earth-tag{right:14px;left:auto}
+#sunEarthHero .hero-readouts{position:absolute;left:0;right:0;top:0;height:400px;pointer-events:none}
+#sunEarthHero .hero-callout{width:176px;min-width:0;background:rgba(10,10,12,.72);backdrop-filter:blur(8px);box-shadow:0 8px 30px rgba(0,0,0,.45)}
+#sunEarthHero .c-wind{left:calc(var(--l1x,50%) - 194px);top:18px;right:auto;bottom:auto}
+#sunEarthHero .c-imf{left:calc(var(--l1x,50%) - 194px);bottom:44px;top:auto;right:auto}
+#sunEarthHero .c-kp{width:150px;right:14px;top:10px;left:auto;bottom:auto}
+#sunEarthHero .hero-caption{position:relative;left:auto;right:auto;bottom:auto;padding:8px 18px 12px;text-align:left;border-top:1px solid var(--ln2);background:rgba(8,8,10,.6)}
 /* gauge board */
 .gauge-board{margin-bottom:18px}
 .gb-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:12px}
@@ -101,17 +104,24 @@
 /* responsive */
 @media (max-width:1250px){.gauges{grid-template-columns:repeat(3,minmax(0,1fr))}.mc-strip{grid-template-columns:auto repeat(3,minmax(0,1fr))}.mc-strip .mc-cell:nth-of-type(n+4){border-top:1px solid var(--ln2)}.mc-summary{grid-column:1/-1;border-top:1px solid var(--ln2)}.gb-head p{display:none}}
 @media (max-width:730px){
+ #sunEarthHero .hero-stage{height:250px}
+ #sunEarthHero .hero-sun,#sunEarthHero .hero-earth{max-width:none;aspect-ratio:auto;justify-self:auto}
+ #sunEarthHero .hero-readouts{position:static;height:auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 12px 0;pointer-events:auto}
+ #sunEarthHero .hero-callout{position:static;width:auto;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;padding:8px 10px}
+ #sunEarthHero .hero-callout strong{font-size:17px}
+ #sunEarthHero .c-kp{grid-column:1/-1}
+ #sunEarthHero .hero-caption{font-size:10.5px;padding:8px 12px 12px;border-top:0;background:none}
+ #sunEarthHero .hero-tag{font-size:8px}#sunEarthHero .sun-tag{left:8px;bottom:8px}#sunEarthHero .earth-tag{right:8px;left:auto;bottom:auto;top:8px}
  .mc-strip{grid-template-columns:1fr 1fr}.mc-live{grid-column:1/-1;padding:10px 14px;border-right:0;border-bottom:1px solid var(--ln2)}
  .mc-cell{border-bottom:1px solid var(--ln2);padding:9px 12px}.mc-cell:nth-of-type(even){border-right:0}
  .mc-cell strong{font-size:12.5px;white-space:normal}
  .gauges{grid-template-columns:1fr 1fr;gap:10px}.gauge:last-child{grid-column:1/-1;max-width:260px;justify-self:center;width:100%}
  .gauge{padding:10px 9px}.g-read b{font-size:22px}.g-say{font-size:11px;min-height:0}.gauge header{font-size:9px}
- .magsvg,.mag-lbl{display:none}
  .iss-readout{grid-template-columns:1fr 1fr}.band-big strong{font-size:36px}
  .gb-head h3{font-size:17px}
 }
 @media (prefers-reduced-motion:reduce){
- .mc-strip:before,.mc-dot:before,.mc-dot:after,#magBow,.magsvg .fieldline,.aurora-ring,.hero-sun img,.iss-halo,.iss-future,.band-cell,.spark{animation:none!important}
+ #sunEarthHero .hero-sun img,.mc-strip:before,.mc-dot:before,.mc-dot:after,#magBow,.magsvg .fieldline,.aurora-ring,.iss-halo,.iss-future,.band-cell,.spark{animation:none!important}
  .g-needle,.g-val,.aurora-ring,.magsvg path{transition:none!important}
 }
 

@@ -184,16 +184,7 @@ function renderHero(R){
   const hero=$('sunEarthHero');if(!hero)return;
   const kp=R.kp?R.kp.v:null;
   hero.dataset.kp=kp==null?'none':kp>=7?'high':kp>=5?'storm':kp>=4?'active':'quiet';
-  hero.style.setProperty('--kp',kp==null?0:kp);
-  const ring=hero.querySelector('.aurora-ring');
-  if(ring){const k=kp==null?0:kp;ring.style.width=Math.round(104+k*10)+'px';ring.style.height=Math.round(30+k*5)+'px';ring.style.opacity=kp==null?.15:(.45+Math.min(.55,k/9*.9)).toFixed(2);ring.style.top=(-2-k*2.5)+'px'}
-  // magnetopause stand-off follows wind speed (illustration, not to scale)
-  const sp=R.wind?R.wind.v:null;const Rr=sp==null?118:Math.round(132-Math.max(0,Math.min(1,(sp-300)/600))*24);
-  const mp=$('magPause'),bs=$('magBow');
-  if(mp&&bs){const d=(r,ex)=>'M '+(100+70)+' '+(100-r*1.12-ex)+' Q '+(100-r-ex)+' '+(100-r*.95)+' '+(100-r-ex)+' 100 Q '+(100-r-ex)+' '+(100+r*.95)+' '+(100+70)+' '+(100+r*1.12+ex);
-    mp.setAttribute('d',d(Rr,0));bs.setAttribute('d',d(Rr,24))}
-  const lab=$('magLabel');if(lab)lab.textContent=sp==null?'':'Shield squeezed by the wind: illustration';
-  const sun=hero.querySelector('.hero-sun');if(sun){const x=R.xr?R.xr.v:0;sun.dataset.flare=x>=1e-4?'x':x>=1e-5?'m':x>=1e-6?'c':'calm'}
+  if(window.HiveHero)window.HiveHero.update({speed:R.wind?R.wind.v:null,dens:R.den?R.den.v:null,kp,xr:R.xr?R.xr.v:null,bz:R.bz?R.bz.v:null});
 }
 
 /* ---------- aurora-chance band ---------- */
