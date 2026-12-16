@@ -36,6 +36,8 @@ new MutationObserver(mode).observe(id('scenePanel'),{childList:true,attributes:t
 let small=matchMedia('(max-width:840px)');
 function layout(){if(small.matches)q('.head-right').prepend(id('axJournal'));else q('.top-tabs').append(id('axJournal'))}
 layout();small.addEventListener('change',layout);
+// Register once. Redraw only an open comparison if its initial textures arrived late.
+G?.onReady(()=>{if(dialog.open)id('axAgainst')?.onchange?.()});
 function compare(){
  const a=body(app.state.selected),opts=app.DATA.filter(b=>b!==a).map(b=>'<option value="'+b.id+'" '+(b.id===(a.id==='earth'?'moon':'earth')?'selected':'')+'>'+b.name+'</option>').join('');
  open('Compare diameters','<label>Compare '+a.name+' with<select id="axAgainst">'+opts+'</select></label><div class="ax-pair" id="axPair"></div><p id="axRatio" aria-live="polite"></p><small>Disks share one scale using Astra’s rounded reference diameters. Rings and orbital distances are excluded. Very small disks can be less than one pixel wide.</small><div class="ax-related"><button class="ax-btn ax-gold" id="axFly">Visit</button><button class="ax-btn" id="axScale">Science of scale</button></div>');
@@ -43,10 +45,15 @@ function compare(){
  const b=body(id('axAgainst').value),max=Math.max(diam(a),diam(b)),min=Math.min(diam(a),diam(b));
  const [big,little]=diam(a)>diam(b)?[a,b]:[b,a];id('axPair').replaceChildren();
  for(let ob of [a,b]){
- let fig=document.createElement('div'),c=document.createElement('canvas');c.width=c.height=420;
- let ctx=c.getContext('2d'),d=400*diam(ob)/max;
- if(G?.textures[ob.id])ctx.drawImage(G.render(360,{tex:G.textures[ob.id],spin:.4,ambient:.26,light:[-.35,.3,.88]}),210-d/2,210-d/2,d,d);
- else{ctx.fillStyle=ob.color;ctx.beginPath();ctx.arc(210,210,d/2,0,Math.PI*2);ctx.fill()}
+ // Snapshot a private render before drawing the next body, including on deferred canvas backends.
+ let fig=document.createElement('div'),c=document.createElement('div'),d=400*diam(ob)/max;
+ c.className='ax-disk';c.style.cssText='width:100%;aspect-ratio:1;display:grid;place-items:center';
+ const tex=G?.textures[ob.id],disk=document.createElement(tex?'img':'span');
+ disk.style.cssText='display:block;aspect-ratio:1;width:'+(100*d/420)+'%;height:auto;border-radius:50%';
+ if(tex){
+   disk.alt='';disk.src=G.render(360,{tex,isolated:true,spin:.4,ambient:.26,light:[-.35,.3,.88]}).toDataURL('image/png');
+ }else disk.style.backgroundColor=ob.color;
+ c.append(disk);
  fig.append(c,ob.name,document.createElement('br'),ob.diam);id('axPair').append(fig)
  }
  id('axRatio').textContent=big.short+' has about '+(max/min).toFixed(2)+' times the diameter of '+little.name.replace(/^The /,'the ')+'.';

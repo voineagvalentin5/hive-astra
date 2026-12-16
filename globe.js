@@ -29,11 +29,11 @@ function lut(D,tilt,elev){const key=D+'|'+tilt.toFixed(3)+'|'+elev.toFixed(2);le
     idx[k]=y*D+x;lat[k]=Math.asin(Math.max(-1,Math.min(1,y2)));lon[k]=Math.atan2(x1,z2);nx[k]=X;ny[k]=Y;nz[k]=Z;edge[k]=Math.max(0,Math.min(1,(1-Math.sqrt(rr))*R+.5));k++}
   L={D,k,idx:idx.subarray(0,k),lat:lat.subarray(0,k),lon:lon.subarray(0,k),nx:nx.subarray(0,k),ny:ny.subarray(0,k),nz:nz.subarray(0,k),edge:edge.subarray(0,k)};lutCache.set(key,L);return L}
 const bufs=new Map();
-function buffer(D){let b=bufs.get(D);if(!b){const c=document.createElement('canvas');c.width=c.height=D;const z=c.getContext('2d');const img=z.createImageData(D,D);b={c,z,img,u:new Uint32Array(img.data.buffer)};bufs.set(D,b)}return b}
+function buffer(D,isolated=false){let b=!isolated&&bufs.get(D);if(!b){const c=document.createElement('canvas');c.width=c.height=D;const z=c.getContext('2d');const img=z.createImageData(D,D);b={c,z,img,u:new Uint32Array(img.data.buffer)};if(!isolated)bufs.set(D,b)}return b}
 /* opts: tex, texB (optional crossfade target), mix (0..1), spin (radians, longitude facing viewer),
    tilt (screen roll, radians), elev (view elevation above equator), light [x,y,z] camera space (y up) or null,
-   emissive (bool, sun). Returns a canvas of size D. */
-function render(D,o){D=Math.max(4,Math.round(D));const L=lut(D,o.tilt||0,o.elev||0),b=buffer(D),u=b.u;u.fill(0);
+   emissive (bool, sun). Returns a canvas of size D. Use isolated:true for a persistent image outside the animation loop. */
+function render(D,o){D=Math.max(4,Math.round(D));const L=lut(D,o.tilt||0,o.elev||0),b=buffer(D,o.isolated),u=b.u;u.fill(0);
   const A=o.tex,B=o.texB&&o.mix>0.001?o.texB:null,m=B?o.mix:0,im=1-m;const TW=A.w,TH=A.h,TWB=B?B.w:0,THB=B?B.h:0;const spin=o.spin||0,TAU=Math.PI*2;
   const lx=o.light?o.light[0]:0,ly=o.light?o.light[1]:0,lz=o.light?o.light[2]:1;const amb=o.ambient??.1,wrap=!!o.wrap;
   for(let i=0;i<L.k;i++){let lo=L.lon[i]+spin;let uf=lo/TAU+.5;uf-=Math.floor(uf);const vf=.5-L.lat[i]/Math.PI;
