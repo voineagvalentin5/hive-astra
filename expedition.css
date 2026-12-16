@@ -1,0 +1,138 @@
+/* Observatory-wide layout. Keep the existing fullscreen, sky and XR layers independent. */
+@font-face{font-family:AstraMont;src:url(assets/montserrat-var.woff2);font-display:swap}
+body:not(.contrast){--bg:#060e1b;--panel:#0c1929;--gold:#ffcf7c;--line:#87badd29;--line2:#d7b37355;--text:#f2f6fc;--muted:#b0c1d4;--dim:#99adc5}
+body{font-family:AstraMont,system-ui,sans-serif}
+#app{max-width:1750px;padding:0 clamp(12px,3vw,60px)}
+body .bc{background:#050d18;border-color:var(--line)}
+.bc .bc__in{min-height:36px;padding-block:4px}
+#app .site-header{height:70px;min-height:0;gap:12px}
+#app .top-tabs{margin:0 0 14px;min-height:56px;height:auto;align-items:center;gap:12px;overflow-x:auto;scrollbar-width:thin}
+#app .tab{padding:13px 14px;min-height:48px;font-size:14px;white-space:nowrap;color:var(--muted)}
+#app .tab.active{color:var(--gold)}
+#app .navigation-hint,.scene-panel:not(.v4-fs) :is(.subheading,.scene-mousehint,.scene-legend,.scene-badge),.mini-live-dot{display:none}
+#app .eyebrow,#app .metric-label{font-size:11px;line-height:1.45;letter-spacing:.13em}
+.ax-btn,#axBody select,#axTrail button{font:600 14px/1.25 AstraMont,system-ui;padding:10px 16px;border-radius:10px;background:#0c1a2bee;border:1px solid #b6ccdd50;color:#f0f6ff;cursor:pointer;min-height:44px;white-space:normal}
+#axJournal{color:var(--gold);border-color:#ffc26968;white-space:nowrap}
+#axJournal:before{content:'✧';margin-right:8px}
+.ax-btn:hover,#axTrail button:hover{background:#1b3650;border-color:#f7c169}
+.ax-btn.ax-gold{color:#121e2c;background:linear-gradient(120deg,#ffe1a1,#efb056);border-color:#ffd178}
+.ax-btn.ax-gold:hover{background:#ffe3ae}
+#app button:focus-visible,#axDialog :focus-visible{outline:3px solid #75eaff;outline-offset:2px}
+#app .main-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+#explorePanel .scene-column{display:contents}
+#scenePanel:not(.v4-fs){grid-column:1/-1;grid-row:1;height:clamp(510px,62svh,920px);max-height:none;min-height:0;border-radius:20px;border:1px solid #819ab04a;background:#020916;overflow:hidden}
+#scenePanel:not(.v4-fs) .scene-topline{display:block;top:30px;left:32px;right:auto;pointer-events:none}
+#scenePanel:not(.v4-fs) h1,.content-top h2,.obs .obs-head h2,#axTitle,#app #objectName{font:400 clamp(42px,4.1vw,76px)/1.05 Georgia,serif;letter-spacing:-.03em;margin:6px 0 0;text-shadow:0 3px 20px #0008;color:#fff}
+#scenePanel:not(.v4-fs) .v4-bar{top:20px;bottom:auto;right:22px;left:auto;max-width:68%;justify-content:flex-end}
+#scenePanel:not(.v4-fs) .v4-layers{top:82px;right:20px;bottom:auto;left:auto;max-height:calc(100% - 104px)}
+#scenePanel:not(.v4-fs) .v4-bar button{min-height:40px;font-size:13px;letter-spacing:0}
+#scenePanel:not(.v4-fs) .scene-modelnote{display:block;bottom:20px;right:22px;font-size:10px;max-width:300px;line-height:1.5;color:#b9cadf;text-shadow:0 2px 4px black}
+#scenePanel:not(.v4-fs) .scene-controls{bottom:75px}
+#scenePanel:not(.v4-fs) .scene-controls button{width:42px;height:42px}
+#scenePanel:not(.v4-fs) .scene-vignette{background:linear-gradient(0deg,#030b19dc,transparent 24%),radial-gradient(ellipse 38% 42% at 0 100%,#081a32,transparent)}
+#axFocus{position:absolute;bottom:28px;left:32px;max-width:32%;z-index:2}
+#axFact{font-size:15px;line-height:1.52;color:#ecf6ff;margin:0 0 14px;text-shadow:0 2px 6px #000;text-wrap:balance}
+.v4-fs #axFocus,#scenePanel.ax-sky #axFocus,#scenePanel.ax-sky .scene-topline{display:none}
+#explorePanel .left-panel{grid-column:1/-1;grid-row:2;display:flex;align-items:center;flex-direction:row;gap:12px;min-width:0;min-height:0;height:auto;overflow:hidden;padding:8px;background:#0b1727}
+#explorePanel .left-panel>:is(.eyebrow,.panel-label-row),#explorePanel .left-status{display:none}
+#explorePanel .left-footer{margin:0;padding:0;border:0;width:150px;flex:none}
+#explorePanel .location-button{margin:0;padding:8px}
+#explorePanel .search-wrap{margin:0;width:155px;flex:none}
+#explorePanel #bodyList{display:flex;flex-direction:row;min-width:0;max-height:none;overflow-x:auto;scrollbar-width:thin;flex:1;scroll-snap-type:x proximity;padding:3px}
+#bodyList .body-item{flex:1 0 80px;min-width:0;display:flex;justify-content:center;flex-direction:column;align-items:center;gap:6px;padding:7px 5px;min-height:71px;scroll-snap-align:center}
+#bodyList .planet-thumb{margin:0;width:32px;height:32px;flex:none;background-size:cover;background-position:center;box-shadow:inset -8px -2px 10px #0009,0 0 14px #8eb8ff30;border-radius:50%}
+#bodyList .body-item strong{font-size:12px;white-space:nowrap}
+#bodyList small,#bodyList .body-chevron{display:none}
+#explorePanel .time-bar{grid-row:3;grid-column:1/-1}
+#explorePanel .right-panel{grid-column:1;grid-row:4;display:flex;flex-direction:column;width:100%;margin:0;gap:10px;scroll-margin-top:16px}
+#explorePanel .bottom-kpis{grid-column:2;grid-row:4;grid-template-columns:1fr;gap:12px}
+#explorePanel .metric-card{padding:20px}
+#explorePanel .metric-card strong{font-size:24px}
+#explorePanel .object-description,.obs .obs-head p,.content-panel .content-top p,#app .lesson-card p,#aboutPanel p,.md-top p{font-size:16px;line-height:1.65;color:var(--muted)}
+#app .content-panel{padding-top:14px}
+#app .content-top,#app .obs-head{margin-bottom:26px;max-width:none}
+#app .obs-head h2 em{color:var(--gold);font-style:normal}
+#app .obs-head p,#app .content-top p{max-width:740px;margin:12px 0}
+#app :is(.obs-panel,.obs-hero,.lesson-card,.about-split,.glass-panel:not(.scene-panel)){border-color:var(--line);background-color:#0a1626;border-radius:16px}
+#app .lesson-card{padding:20px;overflow:hidden;position:relative}
+#app .lesson-card .card-icon{height:148px;display:block;margin:-20px -20px 8px;width:calc(100% + 40px);background:#071226;overflow:hidden}
+.card-icon svg{width:100%;height:100%;display:block}
+#app .lesson-card h3,#app .panel-h h3,#aboutPanel h3{font-size:21px;letter-spacing:-.02em}
+#app .lesson-card .card-overline,.lc-meta,#app .ml-thumb+span small{font-size:12px}
+#app .lesson-card:hover{border-color:var(--gold)}
+#axMethods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}
+.ax-entry{background:linear-gradient(124deg,#12243b,#0a1523);padding:22px;border:1px solid var(--line);border-radius:16px}
+.ax-entry strong{color:var(--gold);font-size:17px}
+.ax-entry p,#axBody p{font-size:16px;line-height:1.6;color:#c0d1e1}
+#axDialog{width:min(620px,94vw);max-height:90dvh;padding:28px;background:linear-gradient(140deg,#11253c,#07121f);border:1px solid #c8b58966;border-radius:20px;color:white;box-shadow:0 20px 80px #0008}
+#axDialog::backdrop{background:#020914cd;backdrop-filter:blur(6px)}
+#axClose{float:right;font-size:22px;padding:0 14px}
+#axTitle{font-size:38px;margin:18px 0}
+.ax-tag{color:var(--gold);font-size:12px;letter-spacing:.13em;text-transform:uppercase;font-weight:700}
+#axBody .ax-entry{display:grid;gap:10px;margin:10px 0;padding:16px}
+#axBody .ax-entry p{margin:0}
+#axBody select{width:100%;margin-top:6px}
+.ax-pair{display:flex;align-items:center;gap:16px;text-align:center;margin:14px 0}
+.ax-pair>*{flex:1;min-width:0;font-size:14px}
+.ax-pair canvas{width:100%;display:block}
+#axTrail:not([hidden]){display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#102137;border:1px solid #ecbd6859;border-radius:14px;margin:12px 0;padding:14px}
+#axTrail>div{flex:1 1 340px;line-height:1.5;font-size:16px}
+#axTrail .ax-tag{display:block}
+#axTrail button.correct{background:#275e50}
+#axTrail [role=status]{font-size:14px;color:#ffdc99}
+.ax-related{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0;align-items:center}
+#app .ax-related .ax-btn{font-size:13px}
+@media(max-width:1140px){#explorePanel .left-panel{flex-wrap:wrap}#explorePanel #bodyList{flex-basis:100%;order:-1}#explorePanel .search-wrap,#explorePanel .left-footer{width:auto;flex:1}#axFocus{max-width:54%}#axFact{display:none}#scenePanel:not(.v4-fs) .v4-bar button{font-size:12px;padding-inline:9px}}
+@media(max-width:840px){
+#app .top-tabs{gap:4px;display:flex;flex-wrap:nowrap;justify-content:flex-start;min-height:48px;margin-bottom:10px}
+#app .tab{flex:none;padding:9px;font-size:13px}
+#app .tab-icon,#app .tab-spacer,#app .brand-caption{display:none}
+#app .site-header{height:auto;min-height:58px;padding-block:8px;flex-wrap:wrap}
+#app .brand-line{font-size:18px}
+#app .brand-mark{width:33px;height:33px}
+#app .head-center{display:none}
+#app .head-right{margin-left:auto}
+#app .site-header #axJournal{font-size:12px;min-height:38px;padding:7px 9px}
+#app .site-header #axJournal:before{display:none}
+#scenePanel:not(.v4-fs){height:clamp(480px,62svh,650px);border-radius:13px}
+#scenePanel:not(.v4-fs) .scene-topline{top:13px;left:15px}
+#scenePanel:not(.v4-fs) h1{font-size:33px}
+#scenePanel:not(.v4-fs) .v4-bar{top:81px;left:8px;right:4px;max-width:none;gap:4px;justify-content:flex-start}
+#scenePanel:not(.v4-fs) .v4-bar button{font-size:11px;padding:6px;min-height:36px}
+#scenePanel:not(.v4-fs) .v4-layers{top:122px;left:8px;right:auto;max-height:calc(100% - 134px)}
+#scenePanel:not(.v4-fs) .scene-controls{bottom:112px;right:7px}
+#scenePanel:not(.v4-fs) .scene-controls button{width:35px;height:36px}
+#scenePanel:not(.v4-fs) .scene-modelnote{font-size:9px;right:auto;left:12px;max-width:95%;bottom:9px;text-align:left}
+#axFocus{left:12px;bottom:45px;max-width:96%}
+#axFocus button{padding:9px 11px;font-size:13px}
+#app .main-layout{gap:9px;grid-template-columns:100%}
+#explorePanel .bottom-kpis{grid-row:5;grid-column:1}
+#explorePanel .left-panel{gap:6px}
+#explorePanel .search-wrap,#explorePanel .left-footer{min-width:0;margin:0}
+#explorePanel .location-glyph,#explorePanel .edit-glyph{display:none}
+#bodyList .body-item{flex:0 0 72px}
+#axMethods{grid-template-columns:1fr}
+#axDialog{padding:18px}
+#app .obs-head h2,#app .content-top h2{font-size:38px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}#app *{transition:none!important}}
+body.contrast #app :is(.glass-panel,.lesson-card,.obs-panel,.ax-entry){background-color:#000;border-color:white}
+#axTrail,#scenePanel,#missionDetail,#inspectorPanel,#axLab,#axFlights{scroll-margin-top:62px!important}
+#scenePanel:not(.v4-fs) .scene-topline{background:radial-gradient(ellipse at left,#030d1de8,transparent);text-shadow:0 2px 9px #000}
+#explorePanel .left-footer{display:block}
+#explorePanel .search-wrap{display:flex}
+#explorePanel .search-wrap input{font-size:14px}
+#axLab,#axFlights{background:linear-gradient(100deg,#101f32,#0a1626);border:1px solid var(--line);padding:18px;border-radius:16px;margin:14px 0}
+#app .ax-lab-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,1fr);gap:22px;align-items:center}
+#axLab summary,#axFlights summary{font-size:17px;font-weight:600;color:var(--gold);cursor:pointer;padding:6px}
+#axLab svg{width:100%;display:block}
+#axLab label{display:block;font-size:15px;margin:14px 0}
+#axLab input{width:100%;accent-color:var(--gold)}
+#axLab p,#axFlights p{color:#c1d0df;font-size:15px;line-height:1.6}
+#axLab b{color:#77e1fd}
+#axFlights .ax-pair{align-items:flex-start}
+#axFlights select{width:100%;font-size:14px;padding:9px;background:#0d1726;color:white;border-radius:8px}
+#axFlights img{width:100%;height:clamp(105px,16vw,240px);object-fit:cover;border-radius:10px;margin-top:14px}
+#axFlights h3{margin-block:10px}
+#scenePanel:not(.v4-fs) .scene-topline{z-index:1}
+@media(max-width:840px){#app .ax-lab-grid{grid-template-columns:1fr}#axFlights .ax-pair{gap:8px}#axFlights .ax-btn{padding:9px;font-size:12px}#axFlights h3{font-size:16px}#axFlights p{font-size:14px}#explorePanel .search-wrap input{font-size:16px}#explorePanel .location-button{min-height:48px}#explorePanel .left-footer>.eyebrow{display:none}#app .top-tabs{gap:1px}#app .tab{font-size:12px;padding:7px}}
