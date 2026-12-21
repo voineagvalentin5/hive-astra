@@ -1,17 +1,17 @@
 {
- "generated": "2026-12-21T05:26:35Z",
+ "generated": "2026-12-21T14:59:24Z",
  "source": "NASA/SDO browse images",
  "filters": {
   "HMIIC": {
    "file": "HMIIC.webp",
-   "obs": "2026-12-21T04:45:00Z",
-   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2026/12/21/20261221_044500_512_HMIIC.jpg",
+   "obs": "2026-12-21T14:15:00Z",
+   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2026/12/21/20261221_141500_512_HMIIC.jpg",
    "radius": 0.469
   },
   "HMIB": {
    "file": "HMIB.webp",
-   "obs": "2026-12-21T04:45:00Z",
-   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2026/12/21/20261221_044500_512_HMIB.jpg",
+   "obs": "2026-12-21T14:15:00Z",
+   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2026/12/21/20261221_141500_512_HMIB.jpg",
    "radius": 0.469
   },
   "1700": {
