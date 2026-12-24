@@ -159,8 +159,10 @@ body.contrast #app :is(.glass-panel,.lesson-card,.obs-panel,.ax-entry){backgroun
 #explorePanel .time-bar .time-copy{flex:1 1 34%}
 #explorePanel .timemeta{display:none}
 #explorePanel .time-bar button{padding-inline:9px;letter-spacing:.4px}
-.v4-fs .v4-fs-time{flex-wrap:wrap;justify-content:space-between}
-.v4-fs .v4-fs-time input{order:5;flex:1 1 100%;min-height:28px}
+.v4-fs .v4-fs-time{gap:5px}
+.v4-fs .v4-fs-time button{letter-spacing:0;padding:0 7px}
+.v4-fs .v4-fs-time input[type=range]{min-width:50px}
+.v4-fs .v4-fs-time :not(button):not(input){letter-spacing:-.02em;white-space:nowrap}
 #explorePanel .time-bar input{order:5;flex:1 1 100%;min-height:32px}
 #scenePanel:not(.v4-fs) .v4-bar{flex-wrap:nowrap}
 #scenePanel:not(.v4-fs) .v4-bar button{font-size:12px;padding:6px 5px;letter-spacing:-.03em;white-space:nowrap}
