@@ -59,6 +59,7 @@ def features(a, times):
                 if v >= c: count[j] += 1; last[j] = p
             energy += v
             if g >= 0:
+                if g in regions and p - regions[g][2] > 20: del regions[g]       # region numbers are reused after about 30 years
                 q = regions.setdefault(g, [p, 0., p, 0.]); q[1] = q[1] * np.exp(-(p - q[2]) / 3) + np.log1p(v); q[3] = max(q[3] * np.exp(-(p - q[2]) / 9), np.log1p(v)); q[2] = p
             i += 1
         k = np.exp(-(t - t0) / TAU); act = [(q[1] * np.exp(-(t - q[2]) / 3), q[3] * np.exp(-(t - q[2]) / 9), t - q[0]) for q in regions.values() if t - q[2] < 6 and t - q[0] < 13.5]

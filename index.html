@@ -258,6 +258,21 @@
       </article>
     </div>
 
+    <div class="obs-grid one">
+      <article class="obs-panel" id="flareOdds">
+        <header class="panel-h"><div><div class="eyebrow">EXPERIMENT · NOT AN OFFICIAL WARNING</div><h3>Flare chances today</h3></div></header>
+        <div class="fo-body">
+          <div><div class="fo-day">LOADING…</div><div class="fo-rows"></div>
+          <p class="fo-what">The chance of at least one flare of that size or bigger during the day. Each letter is ten times stronger than the one before. Astra's forecast is a small model that learned from flares between 1976 and 2009. It looks only at past flares, not at the Sun itself.</p></div>
+          <div><div class="fo-top"><div class="legend"><span class="lg-ours">Astra</span><span class="lg-noaa">NOAA</span><span class="lg-hit">Day with a flare</span></div><div class="fo-pick" role="group" aria-label="Flare size in the chart"><button type="button" data-kind="0" aria-pressed="true">C</button><button type="button" data-kind="1" aria-pressed="false">M</button><button type="button" data-kind="2" aria-pressed="false">X</button></div></div>
+          <div class="fo-chart"><svg></svg><div class="fo-tip" hidden></div></div>
+          <p class="fo-score" aria-live="polite"></p><p class="fo-note"></p>
+          <details class="fo-table"><summary>See every day as a table</summary><div><table><thead><tr><th>Day (UTC)</th><th>Astra</th><th>NOAA</th><th>Flare?</th></tr></thead><tbody></tbody></table></div></details></div>
+        </div>
+        <footer class="panel-f"><span class="fo-stamp">—</span><a href="https://www.swpc.noaa.gov/products/3-day-forecast" target="_blank" rel="noopener noreferrer">For real warnings use NOAA SWPC ↗</a></footer>
+      </article>
+    </div>
+
     <div class="obs-grid three">
       <article class="obs-panel" id="auroraPanel">
         <header class="panel-h"><div><div class="eyebrow">AURORA FORECAST · <span id="auroraHemi">NORTHERN</span> HEMISPHERE</div><h3>Where the lights are likely</h3></div></header>
@@ -367,6 +382,7 @@
 <script src="app.js" defer></script>
 <script src="location.js" defer></script>
 <script src="observatory.js" defer></script>
+<script src="flare-odds.js" defer></script>
 <script src="magnetosphere-model.js?v=3" defer></script>
 <script src="signals-hero.js?v=3" defer></script>
 <script src="signals-vamp.js?v=3" defer></script>

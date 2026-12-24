@@ -190,3 +190,17 @@
  .mission-hero .hero-caption{margin:8px 10px 0}
  .featured-row{grid-template-columns:1fr 1fr;gap:10px}.md-facts{grid-template-columns:1fr 1fr}.md-title h3{font-size:22px}
 }
+/* Flare chances today */
+.fo-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:28px}
+.fo-day{font-size:12px;letter-spacing:.08em;color:var(--mu);font-weight:650;margin-bottom:12px}
+.fo-row{display:grid;grid-template-columns:74px 1fr;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--ln2)}
+.fo-kind{font-size:13px;color:var(--mu)}.fo-kind strong{display:block;font-size:24px;line-height:1.1;color:var(--text)}
+.fo-pair{display:grid;grid-template-columns:44px 1fr 66px;gap:5px 10px;align-items:center}.fo-pair small{font-size:12px;color:var(--mu)}.fo-pair b{font-size:15px;text-align:right;font-variant-numeric:tabular-nums}
+.fo-bar{height:8px;border-radius:4px;background:#ffffff12;overflow:hidden}.fo-bar i{display:block;height:100%;border-radius:0 4px 4px 0}.fo-bar.ours i{background:#c98500}.fo-bar.noaa i{background:#3987e5}
+.fo-top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}.fo-pick{display:flex;gap:6px}.fo-pick button{min-width:44px;min-height:32px;border:1px solid var(--line);border-radius:8px;background:none;font-size:13px;font-weight:650}.fo-pick button[aria-pressed=true]{background:var(--gold);color:#16110a;border-color:var(--gold)}
+.legend .lg-ours:before{background:#c98500}.legend .lg-noaa:before{background:#3987e5}.legend .lg-hit:before{background:#ffffff38;height:12px;vertical-align:-2px}
+.fo-chart{position:relative;min-height:170px}.fo-chart svg{display:block;touch-action:pan-y}.fo-chart path{fill:none;stroke-width:2;stroke-linejoin:round}.fo-chart .ours{stroke:#c98500}.fo-chart .noaa{stroke:#3987e5}.fo-chart .hit{fill:#ffffff1f}.fo-chart .grid{stroke:#ffffff17}.fo-chart .cur{stroke:#ffffff80}.fo-chart text{font-size:12px;fill:var(--mu)}
+.fo-tip{position:absolute;top:0;width:165px;padding:8px 10px;border-radius:8px;background:#050b14f2;border:1px solid var(--line);font-size:12px;line-height:1.5;pointer-events:none}
+.fo-score{font-size:13px;line-height:1.55;margin:10px 0 0}.fo-note,.fo-what{font-size:12px;line-height:1.55;color:var(--mu);margin:8px 0 0}
+.fo-table{margin-top:8px;font-size:12px}.fo-table summary{cursor:pointer;color:var(--gold);padding:4px 0}.fo-table div{max-height:220px;overflow:auto}.fo-table table{width:100%;border-collapse:collapse}.fo-table :is(th,td){text-align:left;padding:5px 8px 5px 0;border-bottom:1px solid var(--ln2)}
+@media(max-width:900px){.fo-body{grid-template-columns:minmax(0,1fr)}}
