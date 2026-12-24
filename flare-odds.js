@@ -97,7 +97,7 @@ window.addEventListener('hashchange',open);setTimeout(open,0);
 const read=f=>fetch(f,{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()});
 Promise.all([read('data/flare/forecast.json'),read('data/flare/record.json').catch(()=>null),read('data/sdo/manifest.json').catch(()=>null)]).then(([j,r,m])=>{
   J=j;REC=r;log=j.log;now=j.today;log.forEach(q=>{q.raw=q.noaa;q.noaa=orMore(q.noaa)});now.next.noaa=now.next.noaa.map(orMore);now.regions.forEach(q=>q.noaa=orMore(q.noaa));shots=m?m.filters:{};pick=now.regions.length?now.regions[0].n:null;kind=log[log.length-1].ours[0]>.9?1:0;all();       // when small flares are near certain, start on medium ones
-  $('.fo-stamp').textContent='Forecast saved '+et(j.updated,{month:'short',day:'numeric'});
+  $('.fo-stamp').textContent='Updated '+et(j.updated,{month:'short',day:'numeric'});
   const t=log.find(q=>q.d===now.d);window.HiveFlares={d:now.d,ours:t.ours,noaa:t.noaa,pct};                                          // for the full-screen Sun and the VR panel
   let w=0;new ResizeObserver(()=>{const n=$('.fo-chart').clientWidth;if(n&&n!==w){w=n;record();shots[look]&&marks(+new Date(shots[look].obs));group()}}).observe($('.fo-chart'));
 }).catch(()=>{box.classList.add('off');$('.fo-day').textContent='FORECAST UNAVAILABLE';$('.fo-lead').textContent='The forecast file could not be loaded.'});
