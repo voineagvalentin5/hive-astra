@@ -151,3 +151,4 @@ html.v4-noscroll,html.v4-noscroll body{overflow:hidden;overscroll-behavior:none}
 .v4-atlas iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#05060b}
 .v4-toast{position:absolute;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:40;max-width:min(520px,calc(100% - 28px));background:rgba(14,17,23,.96);border:1px solid rgba(224,165,38,.6);color:#f3f0ea;font-size:12.5px;line-height:1.4;padding:10px 14px;border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.6);text-align:center}
 .v4-toast[hidden]{display:none}
+.v4-sun dd a{color:#f1ba61;text-decoration:underline;text-underline-offset:2px}

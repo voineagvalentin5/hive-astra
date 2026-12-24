@@ -260,16 +260,29 @@
 
     <div class="obs-grid one">
       <article class="obs-panel" id="flareOdds">
-        <header class="panel-h"><div><div class="eyebrow">EXPERIMENT · NOT AN OFFICIAL WARNING</div><h3>Flare chances today</h3></div></header>
-        <div class="fo-body">
-          <div><div class="fo-day">LOADING…</div><div class="fo-rows"></div>
-          <p class="fo-what">The chance of at least one flare of that size or bigger during the day. Each letter is ten times stronger than the one before. Astra's forecast is a small model that learned from flares between 1976 and 2009. It looks only at past flares, not at the Sun itself.</p></div>
-          <div><div class="fo-top"><div class="legend"><span class="lg-ours">Astra</span><span class="lg-noaa">NOAA</span><span class="lg-hit">Day with a flare</span></div><div class="fo-pick" role="group" aria-label="Flare size in the chart"><button type="button" data-kind="0" aria-pressed="true">C</button><button type="button" data-kind="1" aria-pressed="false">M</button><button type="button" data-kind="2" aria-pressed="false">X</button></div></div>
-          <div class="fo-chart"><svg></svg><div class="fo-tip" hidden></div></div>
-          <p class="fo-score" aria-live="polite"></p><p class="fo-note"></p>
-          <details class="fo-table"><summary>See every day as a table</summary><div><table><thead><tr><th>Day (UTC)</th><th>Astra</th><th>NOAA</th><th>Flare?</th></tr></thead><tbody></tbody></table></div></details></div>
+        <header class="panel-h fo-head"><div><div class="eyebrow">EXPERIMENT · NOT AN OFFICIAL WARNING</div><h3>Flare chances today</h3><p class="fo-lead"></p></div>
+          <div class="fo-pick" role="group" aria-label="Flare size"><button type="button" data-kind="0"><b>C</b> Small</button><button type="button" data-kind="1"><b>M</b> Medium</button><button type="button" data-kind="2"><b>X</b> Large</button></div></header>
+        <div class="fo-grid">
+          <div class="fo-sun">
+            <div class="fo-disk"><img alt="" referrerpolicy="no-referrer"/><div class="fo-marks"></div></div>
+            <div class="fo-pick" role="group" aria-label="Kind of Sun photo"><button type="button" data-look="0171">Loops</button><button type="button" data-look="HMIB">Magnetic map</button><button type="button" data-look="HMIIC">Sunspots</button></div>
+            <p class="fo-cap"></p>
+          </div>
+          <div class="fo-now">
+            <div class="fo-day">LOADING…</div><div class="fo-rows"></div>
+            <p class="fo-what"></p>
+            <div class="fo-two"><div class="fo-next"></div><div class="fo-facts"></div></div>
+          </div>
+          <div class="fo-spots"><h4>Sunspot groups facing us, likeliest to flare first</h4><div class="fo-list" role="group" aria-label="Sunspot groups"></div><div class="fo-group" aria-live="polite"></div></div>
         </div>
-        <footer class="panel-f"><span class="fo-stamp">—</span><a href="https://www.swpc.noaa.gov/products/3-day-forecast" target="_blank" rel="noopener noreferrer">For real warnings use NOAA SWPC ↗</a></footer>
+        <div class="fo-rec">
+          <div class="fo-top"><div><div class="eyebrow">HOW GOOD IS IT?</div><h4 class="fo-h"></h4></div><div class="fo-pick fo-tabs" role="group" aria-label="Period"><button type="button" data-span="month">Last 30 days</button><button type="button" data-span="long">Since 2020</button></div></div>
+          <div class="fo-recgrid"><div><div class="legend"><span class="lg-ours">Astra</span><span class="lg-noaa">NOAA</span><span class="lg-hit">Day with a flare</span></div><div class="fo-chart"><svg></svg><div class="fo-tip" hidden></div></div></div>
+          <div><p class="fo-score" aria-live="polite"></p><p class="fo-note"></p>
+          <details class="fo-table"><summary>See the numbers as a table</summary><div><table></table></div></details>
+          <details class="fo-table"><summary>How the forecast works</summary><p>It learned from 31 years of NOAA records, 1996 to 2026: every sunspot group, every day, and every flare. Each group gets its own chance from its size, shape, magnetic type, growth and recent flares. Those are added up with the Sun's X-ray glow and how many flares there were lately. It is statistics from past days, not a simulation of the Sun, and no person checks it. NOAA's forecasters combine statistics with their own judgment, and theirs is the forecast to act on.</p></details></div></div>
+        </div>
+        <footer class="panel-f"><span class="fo-stamp">—</span><span>Data: NOAA SWPC · Photos: NASA/SDO</span><a href="https://www.swpc.noaa.gov/products/3-day-forecast" target="_blank" rel="noopener noreferrer">For real warnings use NOAA SWPC ↗</a></footer>
       </article>
     </div>
 

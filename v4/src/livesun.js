@@ -128,13 +128,12 @@ export function createLiveSun({ base, uni, R, TILE, PAD, vertexShader }) {
     for (const q in a) field.geometry.setAttribute(q, new THREE.Float32BufferAttribute(a[q][0], a[q][1])); field.geometry.setIndex(ix); u.uReg.value.set(...j.region); live.field = j;
   }
   let asked = false;
-  const live = { surface, group, u, FLARE: 42, field: null, forecast: null };
+  const live = { surface, group, u, FLARE: 42, field: null };
   live.show = (living, map) => { group.visible = living || map; corona.visible = arches.visible = living; u.uMap.value = map ? 1 : 0; u.uSpin.value = 0; };
   live.load = () => {
     if (asked) return; asked = true; const get = (f) => fetch(`${base}video/${f}`).then((r) => { if (!r.ok) throw new Error(f); return r; });
     Promise.all([get('sun_field.json').then((r) => r.json()), get('sun_field.bin').then((r) => r.arrayBuffer())]).then(([j, b]) => build(j, b)).catch(() => { asked = false; });
     new THREE.TextureLoader().load(`${base}video/sun_field.webp`, (t) => { t.colorSpace = THREE.NoColorSpace; u.uMag.value = t; });
-    fetch('https://services.swpc.noaa.gov/json/solar_probabilities.json').then((r) => r.json()).then((d) => { const f = d.reduce((x, y) => (y.date > x.date ? y : x)); if (Date.now() - Date.parse(f.date + 'Z') < 3 * 864e5) live.forecast = { date: f.date.slice(0, 10), c: f.c_class_1_day, m: f.m_class_1_day, x: f.x_class_1_day }; }).catch(() => { /* no forecast line on the panel */ });
   }; let last = 0;
   const smooth = (a, b, x) => { const k = Math.min(Math.max((x - a) / (b - a), 0), 1); return k * k * (3 - 2 * k); };
   live.update = (still) => {

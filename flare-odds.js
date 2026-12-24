@@ -1,39 +1,104 @@
-/* Hive Astra · Flare chances today. Reads data/flare/forecast.json (tools/bake_flare.py): our experimental forecast, NOAA's, and what then happened. */
+/* Hive Astra · Flare chances today. Reads data/flare/forecast.json (tools/bake_flare.py, daily) and record.json (tools/flare_train.py):
+   our experimental forecast, NOAA's, what then happened, and how both did on every day since 2020. Photos: NASA/SDO, through data/sdo. */
 (()=>{
 'use strict';
 const box=document.getElementById('flareOdds');if(!box)return;
-const $=q=>box.querySelector(q),SHOW=30,KIND=[['C','Small'],['M','Medium'],['X','Large']];
-const pct=v=>v==null?'—':v>0&&v<.01?'<1%':Math.round(v*100)+'%';
-const day=d=>new Date(d+'T00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric'});
-let log=[],kind=0;
+const $=q=>box.querySelector(q),$$=q=>box.querySelectorAll(q),SHOW=30,DAY=864e5,rad=Math.PI/180;
+const KIND=[['C','small',1,'C flares have little effect on Earth.'],['M','medium',10,'M flares can briefly weaken long-distance radio on the daylight side of Earth.'],['X','large',100,'X flares can black out long-distance radio on the daylight side of Earth for about an hour.']],LOOK={'0171':['Loops','Hot gas along magnetic loops. Flares start in the bright spots.'],HMIB:['Magnetic map','White and black are opposite magnetic poles. Flares need both, close together.'],HMIIC:['Sunspots','The Sun in ordinary light, colored. Dark spots are cooler and strongly magnetic.']};
+const pct=v=>v==null?'—':v<.01?'<1%':v>=.995?'>99%':Math.round(v*100)+'%',came=v=>Math.round(v*100)+'%',cap=s=>s[0].toUpperCase()+s.slice(1),a_=k=>(k==='C'?'a ':'an ')+k+' flare';
+const when=(d,o)=>new Date(d).toLocaleString('en-US',o),day=d=>when(d+'T00:00Z',{timeZone:'UTC',month:'short',day:'numeric'}),et=(t,o={})=>when(t,{timeZone:'America/New_York',hour:'numeric',minute:'2-digit',...o})+' ET';
+const later=(d,n)=>new Date(+new Date(d+'T00:00Z')+n*DAY).toISOString().slice(0,10),orMore=n=>n&&n.map((_,k)=>1-n.slice(k).reduce((q,v)=>q*(1-v),1));   // NOAA gives C, M and X apart; this makes them "or bigger", like ours
+const size=v=>{const [l,s]=v>=100?['X',100]:v>=10?['M',10]:v>=1?['C',1]:v>=.1?['B',.1]:['A',.01];return l+(v/s).toFixed(1)};
+let J,REC,log=[],now={},shots={},kind=0,pick=null,look='0171',tab='month',shown=null;
+
+// ---------- today ----------
+function flaresToday(){const f=window.HiveSignals&&window.HiveSignals.F.flares;if(!Array.isArray(f))return null;const d=now.d,o=[];f.forEach(e=>{const m=/^([ABCMX])([\d.]+)$/.exec(e.max_class||'');if(m&&String(e.max_time).startsWith(d))o.push([{A:.01,B:.1,C:1,M:10,X:100}[m[1]]*m[2],e.max_time])});return o}
 function odds(){
-  const now=new Date().toISOString().slice(0,10),r=log.find(x=>x.d===now),last=log[log.length-1];
-  $('.fo-day').textContent=r?`TODAY · ${day(now).toUpperCase()} (UTC)`:`NO FORECAST YET FOR TODAY · SHOWING ${day(last.d).toUpperCase()} (UTC)`;
-  $('.fo-rows').innerHTML=KIND.map(([k,name],i)=>{const v=r||last,bar=(who,p)=>`<div class="fo-bar ${who}"><i style="width:${p==null?0:Math.max(p*100,.6)}%"></i></div><b>${pct(p)}</b>`;
-    return `<div class="fo-row"><span class="fo-kind"><strong>${k}</strong>${name}</span><div class="fo-pair"><small>Astra</small>${bar('ours',v.ours[i])}<small>NOAA</small>${bar('noaa',v.noaa&&v.noaa[i])}</div></div>`}).join('');
+  const utc=new Date().toISOString().slice(0,10),r=log.find(x=>x.d===now.d),fresh=now.d===utc,m=r.ours[1],seen=fresh?flaresToday():null,edge=when(now.d+'T00:00Z',{timeZone:'America/New_York',hour:'numeric'});
+  $('.fo-day').textContent=fresh?`TODAY · ${day(now.d).toUpperCase()} UTC (${edge} TO ${edge} ET)`:`NO FORECAST YET FOR TODAY · SHOWING ${day(now.d).toUpperCase()} (UTC)`;
+  const mood=m<.05?'A very quiet':m<.15?'A quiet':m<.4?'A restless':m<.7?'An active':'A stormy';
+  $('.fo-lead').innerHTML=`<b>${mood} Sun${fresh?' today':''}.</b> ${m<.01?'Fewer than 1 day in 100 like this brings':m<.4?`About 1 day in ${Math.round(1/m)} like this brings`:`About ${Math.round(m*10)} days in 10 like this bring`} a medium (M) flare.`;
+  $('.fo-rows').innerHTML=KIND.map(([k,name,min],i)=>{const bar=(who,p)=>`<div class="fo-bar ${who}"><i style="width:${p==null?0:Math.max(p*100,.6)}%"></i></div><b>${pct(p)}</b>`,hit=seen&&seen.filter(e=>e[0]>=min).sort((a,b)=>b[0]-a[0])[0];
+    return `<div class="fo-row${i===kind?' on':''}"><span class="fo-kind"><strong>${k}</strong>${cap(name)}</span><div class="fo-pair"><small>Astra</small>${bar('ours',r.ours[i])}<small>NOAA</small>${bar('noaa',r.noaa&&r.noaa[i])}</div><span class="fo-so${hit?' yes':''}">${!seen?'':hit?`<b>✓ Had one</b>${size(hit[0])} at ${et(hit[1])}`:'None so far'}</span></div>`}).join('');
+  const said=r.raw&&r.raw.map(pct);$('.fo-what').textContent=`${KIND[kind][3]} The bars show the chance of at least one flare that size or bigger, and each letter is ten times stronger than the one before.${said?` NOAA gives C, M and X separately (${said[0]}, ${said[1]} and ${said[2]}); here they are added up to match.`:''}`;
+  const n=now.next,cols=[now.d,later(now.d,1),later(now.d,2)],get=who=>[r[who],...n[who]].map(v=>v&&v[kind]);
+  $('.fo-next').innerHTML=`<h4>Next three days, ${KIND[kind][0]} or bigger</h4><table><thead><tr><th></th>${cols.map((d,i)=>`<th>${i||!fresh?when(d+'T00:00Z',{timeZone:'UTC',weekday:'short'})+' '+(+d.slice(8)):'Today'}</th>`).join('')}</tr></thead><tbody>${[['ours','Astra'],['noaa','NOAA']].map(([w,name])=>`<tr class="${w}"><th scope="row">${name}</th>${get(w).map(v=>`<td>${pct(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  const [g,below]=now.glow,L=now.last.M,ago=L&&Math.max(0,Math.round((new Date(now.d+'T00:00Z')-new Date(L[0]))/DAY)),N=now.regions.length,spotted=now.regions.filter(q=>q.area).length,F=[
+    [`X-ray glow ${size(g*1e6)}`,below<.5?`Dimmer than on ${Math.round((1-below)*100)}% of days in the past year`:`Brighter than on ${Math.round(below*100)}% of days in the past year`],
+    L?[`Last M flare ${ago<1?'yesterday':ago===1?'1 day ago':ago+' days ago'}`,`${size(L[1])} on ${when(L[0],{timeZone:'UTC',month:'short',day:'numeric'})}`]:['No M flare lately','None in the past year'],
+    [`${N||'No'} sunspot group${N===1?'':'s'} facing us`,!N?'Nothing to watch':spotted===N?`Likeliest to flare: ${now.regions[0].n}`:`${spotted||'None'} of them still show${spotted===1?'s':''} spots`]];
+  $('.fo-facts').innerHTML=`<h4>What the forecast sees</h4><ul>${F.map(([a,b])=>`<li><b>${a}</b><span>${b}</span></li>`).join('')}</ul>`;
 }
-function record(){
-  const rows=log.slice(-SHOW),k=KIND[kind][0],W=Math.max($('.fo-chart').clientWidth,260),H=170,L=40,B=20,T=8,step=(W-L-6)/rows.length,x=i=>L+step*(i+.5),y=v=>T+(H-T-B)*(1-v);
+
+// ---------- the Sun, with every sunspot group's own chance ----------
+function tilt(t){const n=t/DAY-10957.5,g=(357.528+.9856003*n)*rad,l=280.46+.9856474*n+1.915*Math.sin(g)+.02*Math.sin(2*g),node=73.6667+1.3958333*(n+54787)/36525;return Math.asin(Math.sin((l-node)*rad)*Math.sin(7.25*rad))}   // the Sun's north pole leans toward or away from us by up to 7 degrees
+function place(q,t){const s=Math.sin(q.lat*rad)**2,turn=(14.38-1.95*s-2.17*s*s-.9856)*(t-new Date(now.d+'T00:00Z'))/DAY,lon=(q.lon+turn)*rad,lat=q.lat*rad,b=tilt(t),z=Math.sin(lat)*Math.sin(b)+Math.cos(lat)*Math.cos(b)*Math.cos(lon);return z<.02?null:[Math.cos(lat)*Math.sin(lon),Math.sin(lat)*Math.cos(b)-Math.cos(lat)*Math.sin(b)*Math.cos(lon)]}
+const RIM=.39;                                                              // the Sun's radius on the card, as a share of its width
+function sun(){
+  const s=shots[look],img=$('.fo-disk img');$$('[data-look]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.look===look));
+  if(!s){img.removeAttribute('src');$('.fo-cap').textContent='The Sun photo could not be loaded.';$('.fo-marks').innerHTML='';return}
+  if(shown!==s){shown=s;const own='data/sdo/'+s.file+'?t='+encodeURIComponent(s.obs),big=s.source.replace('_512_','_1024_');img.style.transform=`scale(${(RIM/s.radius).toFixed(4)})`;img.alt=`The Sun: ${LOOK[look][0].toLowerCase()}, NASA SDO`;img.src=own;
+  const hi=new Image();hi.referrerPolicy='no-referrer';hi.onload=()=>{if(shots[look]===s)img.src=big};hi.src=big}                    // the same photo at twice the size, straight from NASA
+  const t=+new Date(s.obs);$('.fo-cap').innerHTML=`${LOOK[look][1]} <span>NASA/SDO photo, ${et(t,{month:'short',day:'numeric'})}.</span>`;marks(t);
+}
+function marks(t){
+  const host=$('.fo-marks'),W=host.clientWidth||400,used=[];
+  host.innerHTML=now.regions.map((q,i)=>{const xy=place(q,t);if(!xy)return'';const p=q.ours[kind],d=20+34*Math.sqrt(p),x=(.5+RIM*xy[0])*W,y=(.5-RIM*xy[1])*W,w=38,h=20;
+    const at=[[0,d/2+13],[0,-d/2-13],[d/2+24,0],[-d/2-24,0]].find(([a,b])=>!used.some(u=>Math.abs(u[0]-x-a)<w&&Math.abs(u[1]-y-b)<h));if(at)used.push([x+at[0],y+at[1]]);
+    return `<button type="button" class="fo-mark" data-n="${q.n}" aria-pressed="${q.n===pick}" aria-label="Sunspot group ${q.n}: ${pct(p)} chance of ${a_(KIND[kind][0])} or bigger" style="left:${(x/W*100).toFixed(2)}%;top:${(y/W*100).toFixed(2)}%"><i style="width:${d.toFixed(0)}px;height:${d.toFixed(0)}px"></i>${at?`<span style="transform:translate(-50%,-50%) translate(${at[0].toFixed(0)}px,${at[1].toFixed(0)}px)">${pct(p)}</span>`:''}</button>`}).join('');
+}
+const KNOT={'':'No spots left, only a magnetic patch',Alpha:'One pole: the calmest kind',Beta:'Two opposite poles: the ordinary kind','Beta-Gamma':'Mixed-up poles: more likely to flare',Delta:'Opposite poles squeezed into one spot: the most dangerous kind'};
+function group(){
+  const q=now.regions.find(r=>r.n===pick)||now.regions[0],el=$('.fo-group');$$('.fo-mark').forEach(b=>b.setAttribute('aria-pressed',q&&+b.dataset.n===q.n));$$('[data-g]').forEach(b=>b.setAttribute('aria-pressed',q&&+b.dataset.g===q.n));
+  if(!q){el.innerHTML='<h4>No sunspot groups facing us today</h4>';return}
+  const s=shots[look],gone=s&&!place(q,+new Date(s.obs)),e=q.area/42,mag=q.mag.includes('Delta')?'Delta':q.mag,made=q.made.reduce((s,v)=>s+v,0)?`${q.made[0]} flare${q.made[0]===1?'':'s'} of size C or bigger in the past two weeks${q.made[1]?`, ${q.made[1]} of them M or bigger`:''}`:'No C flares in the past two weeks';
+  el.innerHTML=`<h4>Group ${q.n}</h4><ul><li>${q.area?`${q.spots} spot${q.spots===1?'':'s'}, covering about ${e<.95?'the area of '+['a quarter of','half of','three quarters of'][Math.min(2,Math.max(0,Math.round(e*4)-1))]:e<1.5?'the area of':Math.round(e)+' times the area of'} Earth's face`:'Its spots have faded'}${gone?', and it has turned out of view':''}</li><li>${KNOT[mag]||KNOT.Beta}</li><li>${made}</li></ul>
+  <table><thead><tr><th></th>${KIND.map(k=>`<th>${k[0]}</th>`).join('')}</tr></thead><tbody><tr class="ours"><th scope="row">Astra</th>${q.ours.map(v=>`<td>${pct(v)}</td>`).join('')}</tr><tr class="noaa"><th scope="row">NOAA</th>${(q.noaa||[null,null,null]).map(v=>`<td>${pct(v)}</td>`).join('')}</tr></tbody></table>`;
+}
+function groups(){$('.fo-list').innerHTML=now.regions.slice(0,14).map(q=>`<button type="button" data-g="${q.n}">${q.n}<b>${pct(q.ours[kind])}</b></button>`).join('')}
+
+// ---------- how good is it? ----------
+const frame=(W,H,label,inner)=>`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${label}">${inner}</svg>`;
+function month(){
+  const rows=log.slice(-SHOW),k=KIND[kind][0],W=Math.max($('.fo-chart').clientWidth,260),H=210,L=44,B=22,T=8,step=(W-L-6)/rows.length,x=i=>L+step*(i+.5),y=v=>T+(H-T-B)*(1-v),theirs=r=>r.noaa&&r.noaa[kind];
   const line=(who,get)=>{let on=false,p='';rows.forEach((r,i)=>{const v=get(r);if(v==null){on=false;return}p+=`${on?'L':'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`;on=true});return `<path class="${who}" d="${p}"/>`};
-  $('.fo-chart svg').outerHTML=`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Daily chance of ${k}-class flares from Astra and NOAA, with the days that had one shaded">`
-    +rows.map((r,i)=>r.got&&r.got[kind]?`<rect class="hit" x="${(x(i)-step/2+1).toFixed(1)}" y="${T}" width="${Math.max(step-2,1).toFixed(1)}" height="${H-T-B}" rx="2"/>`:'').join('')
-    +[0,.5,1].map(v=>`<line class="grid" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${v*100}%</text>`).join('')
-    +line('noaa',r=>r.noaa&&r.noaa[kind])+line('ours',r=>r.ours[kind])
-    +`<text x="${L}" y="${H-3}">${day(rows[0].d)}</text><text x="${W-2}" y="${H-3}" text-anchor="end">${day(rows[rows.length-1].d)}</text><line class="cur" y1="${T}" y2="${H-B}" visibility="hidden"/></svg>`;
-  const done=rows.filter(r=>r.got&&r.noaa),hits=done.filter(r=>r.got[kind]).length,miss=f=>done.reduce((s,r)=>s+(f(r)-r.got[kind])**2,0)/done.length,a=miss(r=>r.ours[kind]),b=miss(r=>r.noaa[kind]);
-  const lead=!hits?`No ${k} flares on these days, so there is nothing to compare yet.`:Math.abs(a-b)<.1*Math.max(a,b)?'The two are about level.':a<b?'<b>Astra</b> is closer so far.':'<b>NOAA</b> is closer so far.';
-  $('.fo-score').innerHTML=done.length?`${lead} ${hits} of ${done.length} days had one. Error score, lower is better: Astra <b>${a.toFixed(3)}</b>, NOAA <b>${b.toFixed(3)}</b>.`:'No finished days to score yet.';
-  $('.fo-table tbody').innerHTML=[...rows].reverse().map(r=>`<tr><td>${day(r.d)}${r.after?' *':''}</td><td>${pct(r.ours[kind])}</td><td>${pct(r.noaa&&r.noaa[kind])}</td><td>${r.got?(r.got[kind]?'Yes':'No'):'Not over yet'}</td></tr>`).join('');
-  const svg=$('.fo-chart svg'),tip=$('.fo-tip'),cur=svg.querySelector('.cur');
-  svg.onpointermove=e=>{const i=Math.min(Math.max(Math.floor((e.clientX-svg.getBoundingClientRect().left-L)/step),0),rows.length-1),r=rows[i];cur.setAttribute('x1',x(i));cur.setAttribute('x2',x(i));cur.setAttribute('visibility','visible');
-    tip.innerHTML=`<strong>${day(r.d)}</strong><br>Astra ${pct(r.ours[kind])} · NOAA ${pct(r.noaa&&r.noaa[kind])}<br>${r.got?(r.got[kind]?`Had a ${k} flare`:`No ${k} flare`):'Not over yet'}`;tip.hidden=false;tip.style.left=Math.min(Math.max(x(i)-75,0),W-165)+'px'};
-  svg.onpointerleave=()=>{tip.hidden=true;cur.setAttribute('visibility','hidden')};
+  $('.fo-chart svg').outerHTML=frame(W,H,`Daily chance of ${k} flares from Astra and NOAA, with the days that had one shaded`,rows.map((r,i)=>r.got&&r.got[kind]?`<rect class="hit" x="${(x(i)-step/2+1).toFixed(1)}" y="${T}" width="${Math.max(step-2,1).toFixed(1)}" height="${H-T-B}" rx="2"/>`:'').join('')
+    +[0,.5,1].map(v=>`<line class="grid" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${v*100}%</text>`).join('')+line('noaa',theirs)+line('ours',r=>r.ours[kind])
+    +`<text x="${L}" y="${H-3}">${day(rows[0].d)}</text><text x="${W-2}" y="${H-3}" text-anchor="end">${day(rows[rows.length-1].d)}</text><line class="cur" y1="${T}" y2="${H-B}" visibility="hidden"/>`);
+  const done=rows.filter(r=>r.got&&r.noaa),hits=done.filter(r=>r.got[kind]).length,miss=f=>done.reduce((s,r)=>s+(f(r)-r.got[kind])**2,0)/done.length,a=miss(r=>r.ours[kind]),b=miss(theirs),after=rows.some(r=>r.after),live=log.find(r=>!r.after);
+  $('.fo-score').innerHTML=!done.length?'No finished days to score yet.':`${!hits?`No ${k} flares on these days, so there is little to compare.`:Math.abs(a-b)<.1*Math.max(a,b)?'<b>About level</b> this month.':a<b?'<b>Astra was closer</b> this month.':'<b>NOAA was closer</b> this month.'} ${hits} of ${done.length} days had ${a_(k)} or bigger. Error score, lower is better: Astra <b>${a.toFixed(3)}</b>, NOAA <b>${b.toFixed(3)}</b>.`;
+  $('.fo-note').innerHTML=`One month is too short to judge by. The longer record is under <button type="button" data-span="long">Since 2020</button>.${after?` Days marked * were worked out afterwards, from what was known before each day began.${live?` Since ${day(live.d)} the forecast is saved early each day.`:''}`:''}`;
+  $('.fo-table table').innerHTML=`<thead><tr><th>Day (UTC)</th><th>Astra</th><th>NOAA</th><th>${k} flare?</th></tr></thead><tbody>${[...rows].reverse().map(r=>`<tr><td>${day(r.d)}${r.after?' *':''}</td><td>${pct(r.ours[kind])}</td><td>${pct(theirs(r))}</td><td>${r.got?(r.got[kind]?'Yes':'No'):'Not over yet'}</td></tr>`).join('')}</tbody>`;
+  tips((mx)=>{const i=Math.min(Math.max(Math.floor((mx-L)/step),0),rows.length-1),r=rows[i];return[x(i),`<strong>${day(r.d)}</strong><br>Astra ${pct(r.ours[kind])} · NOAA ${pct(theirs(r))}<br>${r.got?(r.got[kind]?`Had ${a_(k)}`:`No ${k} flare`):'Not over yet'}`]},true);
 }
-box.querySelectorAll('[data-kind]').forEach(b=>b.addEventListener('click',()=>{kind=+b.dataset.kind;box.querySelectorAll('[data-kind]').forEach(o=>o.setAttribute('aria-pressed',o===b));record()}));
-fetch('data/flare/forecast.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{
-  log=j.log;const live=log.find(r=>!r.after);odds();record();
-  $('.fo-note').textContent=log.slice(-SHOW).some(r=>r.after)?`* Astra's number was worked out afterwards, using only flares from before that day.${live?` Since ${day(live.d)} it is saved early each day.`:''}`:'';
-  $('.fo-stamp').textContent=`Updated ${new Date(j.updated).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})}`;
-  let w=0;new ResizeObserver(()=>{const n=$('.fo-chart').clientWidth;if(n&&n!==w){w=n;record()}}).observe($('.fo-chart'));
-}).catch(()=>{$('.fo-day').textContent='FORECAST UNAVAILABLE';$('.fo-rows').textContent='The forecast file could not be loaded.';$('.fo-score').textContent='';});
+function long(){
+  const k=KIND[kind][0],s=REC&&REC.scores[k+'1'];if(!s){$('.fo-chart svg').outerHTML='<svg></svg>';$('.fo-score').textContent='The long record could not be loaded.';$('.fo-note').textContent='';return}
+  const W=Math.max($('.fo-chart').clientWidth,260),H=250,L=44,B=40,T=8,x=v=>L+(W-L-14)*v,y=v=>T+(H-T-B)*(1-v),r=n=>Math.max(4,Math.min(13,Math.sqrt(n)*.42)),dots=(who,b)=>b.map(([p,g,n])=>`<circle class="${who}" cx="${x(p).toFixed(1)}" cy="${y(g).toFixed(1)}" r="${r(n).toFixed(1)}"/>`).join('');
+  $('.fo-chart svg').outerHTML=frame(W,H,`When a forecast gave a chance of ${k} flares, how often one came. Points near the diagonal are honest percentages.`,[0,.5,1].map(v=>`<line class="grid" x1="${L}" x2="${W-14}" y1="${y(v)}" y2="${y(v)}"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${v*100}%</text><text x="${x(v)}" y="${H-B+18}" text-anchor="${v===1?'end':v?'middle':'start'}">${v*100}%</text>`).join('')
+    +`<line class="ideal" x1="${x(0)}" y1="${y(0)}" x2="${x(1)}" y2="${y(1)}"/>`+dots('noaa',s.noaa_bins)+dots('ours',s.bins)+`<text x="${(L+W-14)/2}" y="${H-3}" text-anchor="middle">Chance the forecast gave</text>`);
+  const less=v=>Math.round((1-v/s.noaa)*100);
+  $('.fo-score').innerHTML=`<b>${less(s.ours)}% less error than NOAA</b> on ${s.days.toLocaleString('en-US')} days since 2020, for ${k} flares or bigger. On the dashed line, a chance of 30% comes true 30% of the time. Bigger dots are more days.`;
+  $('.fo-note').innerHTML=`Worked out afterwards from the archives. Each year was forecast by a version that had learned only from the years before it. NOAA sends its forecast about two hours before the day starts; held to that same moment, Astra's lead is <b>${less(s.early)}%</b>.${kind?'':' NOAA does not archive a whole-Sun C chance, so it is put together here from its forecast for each sunspot group.'}`;
+  const name=([p,g,n],who)=>`<tr><td>${who}</td><td>${pct(p)}</td><td>${came(g)}</td><td>${n}</td></tr>`;$('.fo-table table').innerHTML=`<thead><tr><th></th><th>Chance given</th><th>Came true</th><th>Days</th></tr></thead><tbody>${s.bins.map(b=>name(b,'Astra')).join('')}${s.noaa_bins.map(b=>name(b,'NOAA')).join('')}</tbody>`;
+  const all=[...s.bins.map(b=>['Astra',...b]),...s.noaa_bins.map(b=>['NOAA',...b])];tips((mx,my)=>{const b=all.map(q=>[Math.hypot(x(q[1])-mx,y(q[2])-my),q]).sort((u,v)=>u[0]-v[0])[0];return b[0]>34?null:[x(b[1][1]),`<strong>${b[1][0]} said about ${pct(b[1][1])}</strong><br>It happened ${came(b[1][2])} of the time<br>${b[1][3]} days`]},false);
+}
+function tips(find,line){
+  const svg=$('.fo-chart svg'),tip=$('.fo-tip'),cur=svg.querySelector('.cur'),W=svg.getBoundingClientRect().width,off=()=>{tip.hidden=true;cur&&cur.setAttribute('visibility','hidden')};off();
+  svg.onpointermove=svg.onpointerdown=e=>{const b=svg.getBoundingClientRect(),h=find(e.clientX-b.left,e.clientY-b.top);if(!h)return off();if(line){cur.setAttribute('x1',h[0]);cur.setAttribute('x2',h[0]);cur.setAttribute('visibility','visible')}tip.innerHTML=h[1];tip.hidden=false;tip.style.left=Math.min(Math.max(h[0]-90,0),W-190)+'px'};svg.onpointerleave=off;
+}
+function record(){$$('.fo-tabs [data-span]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.span===tab));$('.lg-hit').hidden=tab!=='month';$('.fo-h').textContent=tab==='month'?`${KIND[kind][0]} or bigger: the chance each day`:`${KIND[kind][0]} or bigger: do the percentages come true?`;(tab==='month'?month:long)()}
+function all(){$$('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.kind===kind));odds();sun();groups();group();record()}
+
+box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(d.kind){kind=+d.kind;all()}else if(d.look){look=d.look;sun()}else if(d.span){tab=d.span;record()}else if(d.n||d.g){pick=+(d.n||d.g);group()}});
+box.addEventListener('pointerover',e=>{const b=e.pointerType==='mouse'&&e.target.closest('.fo-mark');if(b&&+b.dataset.n!==pick){pick=+b.dataset.n;group()}});
+window.addEventListener('astra:signals',()=>J&&odds());
+const open=()=>{if(location.hash!=='#flares')return;const a=window.__astra3d;if(a&&a.imm&&a.imm.active)a.imm.exit();document.querySelector('.tab[data-tab="signals"]').click();setTimeout(()=>box.scrollIntoView({block:'start'}),300)};   // #flares opens this card from anywhere
+window.addEventListener('hashchange',open);setTimeout(open,0);
+const read=f=>fetch(f,{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()});
+Promise.all([read('data/flare/forecast.json'),read('data/flare/record.json').catch(()=>null),read('data/sdo/manifest.json').catch(()=>null)]).then(([j,r,m])=>{
+  J=j;REC=r;log=j.log;now=j.today;log.forEach(q=>{q.raw=q.noaa;q.noaa=orMore(q.noaa)});now.next.noaa=now.next.noaa.map(orMore);now.regions.forEach(q=>q.noaa=orMore(q.noaa));shots=m?m.filters:{};pick=now.regions.length?now.regions[0].n:null;kind=log[log.length-1].ours[0]>.9?1:0;all();       // when small flares are near certain, start on medium ones
+  $('.fo-stamp').textContent='Forecast saved '+et(j.updated,{month:'short',day:'numeric'});
+  const t=log.find(q=>q.d===now.d);window.HiveFlares={d:now.d,ours:t.ours,noaa:t.noaa,pct};                                          // for the full-screen Sun and the VR panel
+  let w=0;new ResizeObserver(()=>{const n=$('.fo-chart').clientWidth;if(n&&n!==w){w=n;record();shots[look]&&marks(+new Date(shots[look].obs));group()}}).observe($('.fo-chart'));
+}).catch(()=>{box.classList.add('off');$('.fo-day').textContent='FORECAST UNAVAILABLE';$('.fo-lead').textContent='The forecast file could not be loaded.'});
 })();
