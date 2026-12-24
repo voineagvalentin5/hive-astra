@@ -185,7 +185,7 @@ export function makeSunMaterial(octaves = 4) {
           float fe = dot(N, uDiskE); vec2 duv = vec2(0.5 + dot(N, uDiskRt) * uDiskR, 0.5 + dot(N, uDiskUp) * uDiskR);
           vec3 dk = texture2D(uDisk, duv).rgb;
           dk = uGrain > 0.5 ? dk * vec3(1.05, 0.62, 0.35) * (0.62 + 0.85 * h) : dk * 1.15;   // visible light: the photo sets the spots and shading, the drawn grain keeps it from looking flat
-          col = mix(col, dk, uDiskMix * smoothstep(0.0, 0.14, fe));
+          col = mix(col, dk, uDiskMix * smoothstep(0.0, 0.07, fe));
         }
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>

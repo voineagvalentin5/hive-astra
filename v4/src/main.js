@@ -68,7 +68,7 @@ function boot() {
   // Sun observatory: a live SDO disk image can be projected onto the Earth-facing side of the model (orthographic, as seen from Earth, solar north up)
   sunMat.uniforms.uDisk.value.needsUpdate = true;
   const tmpQ2 = new THREE.Quaternion();
-  const sunDisk = { mix: 0, target: 0, ready: false, loaded: '',
+  const sunDisk = { lock: true, mix: 0, target: 0, ready: false, loaded: '',
     load(url, radius, cb) { if (url === this.loaded) { cb && cb(true); return; } loader.load(url, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const old = sunMat.uniforms.uDisk.value; sunMat.uniforms.uDisk.value = t; if (old && old.dispose) old.dispose(); sunMat.uniforms.uDiskR.value = radius; this.ready = true; this.loaded = url; cb && cb(true); }, undefined, () => { this.ready = false; cb && cb(false); }); },
     grain(on) { sunMat.uniforms.uGrain.value = on ? 1 : 0; },
     setOn(on) { this.target = on && this.ready ? 1 : 0; }, clear() { this.target = 0; this.ready = false; this.loaded = ''; } };
@@ -187,12 +187,27 @@ function boot() {
   controls.autoRotateSpeed = 0.18;
   let focusId = null; const prevFocus = new THREE.Vector3(); let fly = null;
   function bodyPos(id, out) { return id === 'sun' ? out.set(0, 0, 0).applyMatrix4(root.matrixWorld) : bodies[id].group.getWorldPosition(out); }
+  // While an SDO photo is on the Sun, keep the camera where only the photographed (Earth-facing) side can be seen.
+  // From distance d the visible cap ends asin(R/d) short of the half-way line, which is the room there is to turn.
+  const LOCK_MAX = 4.4;   // stay on the Sun's side of Earth (about 5.2 units out)
+  let lockHeld = false; const lkO = new THREE.Vector3(), lkE = new THREE.Vector3(), lkX = new THREE.Vector3();
+  function sunLocked() { return sunDisk.lock && sunDisk.target > 0 && focusId === 'sun'; }
+  function lockSunView(dt) {
+    if (!sunLocked()) { lockHeld = false; return; }
+    lkO.copy(camera.position).sub(controls.target); const d0 = lkO.length(); lkE.copy(sunMat.uniforms.uDiskE.value);
+    const ease = lockHeld ? 0 : Math.exp(-dt * 5); let d = d0; if (d > LOCK_MAX) d = LOCK_MAX + (d - LOCK_MAX) * ease;
+    const room = Math.max(0.01, Math.asin(Math.min(1, RAD.sun / d)) - 0.08), a = lkO.angleTo(lkE); let na = a; if (a > room) na = room + (a - room) * ease;
+    if (na - room < 0.002 && d - LOCK_MAX < 0.01) lockHeld = true;
+    if (na === a && d === d0) return;
+    lkX.crossVectors(lkE, lkO); if (lkX.lengthSq() < 1e-10) lkX.set(0, 1, 0);
+    camera.position.copy(controls.target).addScaledVector(lkE.applyAxisAngle(lkX.normalize(), na), d); camera.lookAt(controls.target); camera.updateMatrixWorld();
+  }
   function focusDistance(id) { return id === 'sun' ? 54 : id === 'moon' ? 0.75 : Math.max(RAD[id] * 4.6, 1.0) * (id === 'saturn' ? 1.6 : 1); }
   function focus(id, instant = false, near = false, view = '') {
     focusId = id === 'sun' && !near ? null : id;
     const target = new THREE.Vector3(); if (focusId) bodyPos(focusId, target);
     let dist = id === 'sun' && near ? 7.5 : focusDistance(id || 'sun'); { const asp = panel.clientWidth / Math.max(1, panel.clientHeight); if (asp < 1) dist *= Math.min(2.4, 0.95 / asp); }   // portrait phones: fit the body's width and leave room for the bottom sheet
-    const asp0 = panel.clientWidth / Math.max(1, panel.clientHeight); if (view === 'earth' && id === 'sun') dist = 5.0;   // Earth is ~5.2 units out: stay inside its orbit so it is not in the shot
+    const asp0 = panel.clientWidth / Math.max(1, panel.clientHeight); if (view === 'earth' && id === 'sun') dist = LOCK_MAX;   // Earth is ~5.2 units out: stay inside its orbit so it is not in the shot
     const dir = camera.position.clone().sub(controls.target).normalize();
     if (focusId && focusId !== 'sun') { const toSun = target.clone().negate().setY(0).normalize(); dir.copy(toSun).applyAxisAngle(new THREE.Vector3(0, 1, 0), 1.05); dir.y = 0.32; dir.normalize(); }   // three-quarter sunlit view: day side, terminator and night lights
     else if (focusId === 'sun') { if (view === 'earth') { bodyPos('earth', dir).sub(target); dir.y += 0.04 * dir.length(); dir.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), asp0 < 1 ? 0.25 : 0.2); } else dir.set(0.35, 0.25, 0.9).normalize(); }
@@ -469,8 +484,8 @@ function boot() {
         controls.target.lerpVectors(fly.fromT, tgt, e); camera.position.lerpVectors(fly.fromP, tgt.clone().add(fly.offset), e);
         if (fly.t >= 1) { prevFocus.copy(tgt); fly = null; }
       } else if (focusId) { const p = bodyPos(focusId, new THREE.Vector3()); const d = p.clone().sub(prevFocus); camera.position.add(d); controls.target.add(d); prevFocus.copy(p); }
-      controls.autoRotate = !state.paused && !state.lowMotion && !fly && !presenting; controls.autoRotateSpeed = focusId ? 0.35 : 0.18;
-      if (!presenting) controls.update();
+      controls.autoRotate = !state.paused && !state.lowMotion && !fly && !presenting && !sunLocked(); controls.autoRotateSpeed = focusId ? 0.35 : 0.18;
+      if (!presenting) { controls.update(); if (!fly) lockSunView(dt); }
       celestial.position.copy(presenting ? new THREE.Vector3() : camera.position);
       xr.update(dt, date);   // first, so that the light and air follow a model that is being moved
       const cam = presenting ? renderer.xr.getCamera() : camera;
