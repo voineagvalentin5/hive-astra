@@ -108,14 +108,14 @@ export function makeEarthMaterial(day, night) {
 export function makePlanetMaterial(map, opts = {}) {
   return new THREE.ShaderMaterial({
     uniforms: { uMap: { value: map }, uSunPos: { value: new THREE.Vector3() }, uCenter: { value: new THREE.Vector3() }, uCamPos: { value: new THREE.Vector3() }, uWrap: { value: opts.wrap || 0 }, uAmb: { value: opts.amb ?? 0.015 }, uLimb: { value: opts.limb || 0 },
-      uRing: { value: opts.ring ? 1 : 0 }, uRingN: { value: new THREE.Vector3(0, 1, 0) }, uRingIO: { value: new THREE.Vector2(1.24, 2.27) }, uRingTex: { value: opts.ringTex || null }, uRadius: { value: 1 }, uLitAlpha: { value: 0 } },
+      uRing: { value: opts.ring ? 1 : 0 }, uRingN: { value: new THREE.Vector3(0, 1, 0) }, uRingIO: { value: new THREE.Vector2(1.24, 2.27) }, uRingTex: { value: opts.ringTex || null }, uRadius: { value: 1 }, uLitAlpha: { value: 0 }, uTone: { value: opts.tone || 1 }, uGain: { value: opts.gain || 1 } },
     transparent: !!opts.litAlpha,
     vertexShader: PLANET_VS,
-    fragmentShader: `uniform float uLitAlpha; uniform sampler2D uMap; uniform vec3 uSunPos; uniform vec3 uCenter; uniform vec3 uCamPos; uniform float uWrap; uniform float uAmb; uniform float uLimb;
+    fragmentShader: `uniform float uTone; uniform float uGain; uniform float uLitAlpha; uniform sampler2D uMap; uniform vec3 uSunPos; uniform vec3 uCenter; uniform vec3 uCamPos; uniform float uWrap; uniform float uAmb; uniform float uLimb;
       uniform float uRing; uniform vec3 uRingN; uniform vec2 uRingIO; uniform sampler2D uRingTex; uniform float uRadius; varying vec3 vN; varying vec3 vW; varying vec2 vUv;
       void main(){
         vec3 N = normalize(vN); vec3 L = normalize(uSunPos - uCenter); vec3 V = normalize(uCamPos - vW);
-        vec3 c = texture2D(uMap, vUv).rgb;
+        vec3 c = pow(texture2D(uMap, vUv).rgb, vec3(uTone)) * uGain;   // the pale maps need more contrast to keep their bands
         float d = (dot(N, L) + uWrap) / (1.0 + uWrap);
         float sh = 1.0;
         if (uRing > 0.5) { // ring shadow on the planet
@@ -151,23 +151,41 @@ export function makeRingMaterial(tex) {
       }`,
   });
 }
-/** The Sun: emissive photosphere with limb darkening and slowly drifting granulation from the texture. */
-export function makeSunMaterial(map) {
+/** The Sun: a surface computed from its 3D position, so it has no map edges, seams or pinched poles. Fine cells drift and change slowly, the limb is
+ *  darker and redder, as in photographs. It is an illustration: no sunspots are drawn, because real ones come from the SDO images laid over it. */
+export function makeSunMaterial(octaves = 4) {
   return new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: map }, uTime: { value: 0 }, uCamPos: { value: new THREE.Vector3() },
+    defines: { OCT: octaves },
+    uniforms: { uTime: { value: 0 }, uCamPos: { value: new THREE.Vector3() },
       // live SDO disk image projected (orthographically, from Earth) onto the Earth-facing side: texture, mix 0..1, unit vectors toward Earth / solar north / image right, limb radius as a fraction of image width
-      uDisk: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }, uDiskMix: { value: 0 }, uDiskE: { value: new THREE.Vector3(1, 0, 0) }, uDiskUp: { value: new THREE.Vector3(0, 1, 0) }, uDiskRt: { value: new THREE.Vector3(0, 0, 1) }, uDiskR: { value: 0.39 } },
-    vertexShader: PLANET_VS,
-    fragmentShader: `uniform sampler2D uMap; uniform float uTime; uniform vec3 uCamPos; uniform sampler2D uDisk; uniform float uDiskMix; uniform vec3 uDiskE; uniform vec3 uDiskUp; uniform vec3 uDiskRt; uniform float uDiskR; varying vec3 vN; varying vec3 vW; varying vec2 vUv;
+      uDisk: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }, uDiskMix: { value: 0 }, uDiskE: { value: new THREE.Vector3(1, 0, 0) }, uDiskUp: { value: new THREE.Vector3(0, 1, 0) }, uDiskRt: { value: new THREE.Vector3(0, 0, 1) }, uDiskR: { value: 0.39 }, uGrain: { value: 0 } },
+    vertexShader: `varying vec3 vN; varying vec3 vW; varying vec3 vP;
+      void main(){ vP = position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform float uTime; uniform vec3 uCamPos; uniform sampler2D uDisk; uniform float uDiskMix; uniform vec3 uDiskE; uniform vec3 uDiskUp; uniform vec3 uDiskRt; uniform float uDiskR; uniform float uGrain; varying vec3 vN; varying vec3 vW; varying vec3 vP;
+      float hash(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+      float noise(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      float fbm(vec3 p){ float a = 0.5, s = 0.0; for (int i = 0; i < OCT; i++) { s += a * noise(p); p = p.yzx * 2.03 + 17.1; a *= 0.5; } return s / (1.0 - a * 2.0); }
       void main(){
         vec3 N = normalize(vN); vec3 V = normalize(uCamPos - vW); float mu = max(dot(N, V), 0.0);
-        vec3 a = texture2D(uMap, vUv + vec2(uTime * 0.002, 0.0)).rgb; vec3 b = texture2D(uMap, vUv * 1.7 - vec2(uTime * 0.0013, 0.0)).rgb;
-        vec3 c = mix(a, b, 0.35);
-        float limb = 0.36 + 0.64 * pow(mu, 0.55);   // solar limb darkening (approx. u = 0.6)
-        vec3 col = c * vec3(1.9, 1.45, 1.0) * limb * 1.6 + vec3(0.25, 0.12, 0.02) * pow(1.0 - mu, 3.0);
+        vec3 p = normalize(vP) + 3.0; float t = uTime * 0.02;
+        vec3 warp = vec3(noise(p * 5.0 + t), noise(p * 5.0 + 9.2 - t), noise(p * 5.0 + 21.7)) - 0.5;
+        float big = fbm(p * 3.2 + warp * 0.5);                                    // slow, wide brightness
+        float net = 1.0 - abs(2.0 * fbm(p * 24.0 + warp * 3.0 + t) - 1.0);        // bright winding threads
+        float px = length(fwidth(vP));                                            // fine cells fade out before they are smaller than a pixel
+        float cell = mix(0.5, noise(p * 85.0 + warp * 5.0 - t * 4.0), 1.0 - smoothstep(0.005, 0.016, px));
+        float h = 0.34 * smoothstep(0.2, 0.8, big) + 0.36 * smoothstep(0.55, 1.0, net) + 0.3 * cell;
+        vec3 col = mix(vec3(0.5, 0.085, 0.004), vec3(0.86, 0.25, 0.018), smoothstep(0.12, 0.55, h));
+        col = mix(col, vec3(1.25, 0.6, 0.12), smoothstep(0.5, 0.95, h));
+        float dark = 1.0 - pow(mu, 0.6);
+        col *= mix(vec3(1.3), vec3(0.42, 0.2, 0.1), dark);                      // limb darkening, stronger in blue than in red
+        col += vec3(0.9, 0.26, 0.03) * pow(1.0 - mu, 5.0) * 0.7;                  // thin warm rim that joins the glow
         if (uDiskMix > 0.0) {
           float fe = dot(N, uDiskE); vec2 duv = vec2(0.5 + dot(N, uDiskRt) * uDiskR, 0.5 + dot(N, uDiskUp) * uDiskR);
-          vec3 dk = texture2D(uDisk, duv).rgb * 1.15; col = mix(col, dk, uDiskMix * smoothstep(0.0, 0.14, fe));
+          vec3 dk = texture2D(uDisk, duv).rgb;
+          dk = uGrain > 0.5 ? dk * vec3(1.05, 0.62, 0.35) * (0.62 + 0.85 * h) : dk * 1.15;   // visible light: the photo sets the spots and shading, the drawn grain keeps it from looking flat
+          col = mix(col, dk, uDiskMix * smoothstep(0.0, 0.14, fe));
         }
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>

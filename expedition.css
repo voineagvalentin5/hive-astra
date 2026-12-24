@@ -10,7 +10,7 @@ body .bc{background:#050d18;border-color:var(--line)}
 #app .tab{padding:13px 14px;min-height:48px;font-size:14px;white-space:nowrap;color:var(--muted)}
 #app .tab.active{color:var(--gold)}
 #app .navigation-hint,.scene-panel:not(.v4-fs) :is(.subheading,.scene-mousehint,.scene-legend,.scene-badge),.mini-live-dot{display:none}
-#app .eyebrow,#app .metric-label{font-size:11px;line-height:1.45;letter-spacing:.13em}
+#app .eyebrow,#app .metric-label{font-size:12px;line-height:1.45;letter-spacing:.13em}
 .ax-btn,#axBody select,#axTrail button{font:600 14px/1.25 AstraMont,system-ui;padding:10px 16px;border-radius:10px;background:#0c1a2bee;border:1px solid #b6ccdd50;color:#f0f6ff;cursor:pointer;min-height:44px;white-space:normal}
 #axJournal{color:var(--gold);border-color:#ffc26968;white-space:nowrap}
 #axJournal:before{content:'✧';margin-right:8px}
@@ -22,11 +22,11 @@ body .bc{background:#050d18;border-color:var(--line)}
 #explorePanel .scene-column{display:contents}
 #scenePanel:not(.v4-fs){grid-column:1/-1;grid-row:1;height:clamp(510px,62svh,920px);max-height:none;min-height:0;border-radius:20px;border:1px solid #819ab04a;background:#020916;overflow:hidden}
 #scenePanel:not(.v4-fs) .scene-topline{display:block;top:30px;left:32px;right:auto;pointer-events:none}
-#scenePanel:not(.v4-fs) h1,.content-top h2,.obs .obs-head h2,#axTitle,#app #objectName{font:400 clamp(42px,4.1vw,76px)/1.05 Georgia,serif;letter-spacing:-.03em;margin:6px 0 0;text-shadow:0 3px 20px #0008;color:#fff}
+#scenePanel:not(.v4-fs) h1,.content-top h2,.obs .obs-head h2,#axTitle,#app #objectName{font:700 clamp(36px,3.6vw,64px)/1.06 AstraMont,system-ui,sans-serif;letter-spacing:-.025em;margin:6px 0 0;text-shadow:0 3px 20px #0008;color:#fff}
 #scenePanel:not(.v4-fs) .v4-bar{top:20px;bottom:auto;right:22px;left:auto;max-width:68%;justify-content:flex-end}
 #scenePanel:not(.v4-fs) .v4-layers{top:82px;right:20px;bottom:auto;left:auto;max-height:calc(100% - 104px)}
 #scenePanel:not(.v4-fs) .v4-bar button{min-height:40px;font-size:13px;letter-spacing:0}
-#scenePanel:not(.v4-fs) .scene-modelnote{display:block;bottom:20px;right:22px;font-size:10px;max-width:300px;line-height:1.5;color:#b9cadf;text-shadow:0 2px 4px black}
+#scenePanel:not(.v4-fs) .scene-modelnote{display:block;bottom:20px;right:22px;font-size:12px;letter-spacing:.04em;max-width:460px;line-height:1.5;color:#b9cadf;text-shadow:0 2px 4px black}
 #scenePanel:not(.v4-fs) .scene-controls{bottom:75px}
 #scenePanel:not(.v4-fs) .scene-controls button{width:42px;height:42px}
 #scenePanel:not(.v4-fs) .scene-vignette{background:linear-gradient(0deg,#030b19dc,transparent 24%),radial-gradient(ellipse 38% 42% at 0 100%,#081a32,transparent)}
@@ -44,8 +44,18 @@ body .bc{background:#050d18;border-color:var(--line)}
 #bodyList .body-item strong{font-size:12px;white-space:nowrap}
 #bodyList small,#bodyList .body-chevron{display:none}
 #explorePanel .time-bar{grid-row:3;grid-column:1/-1}
-#explorePanel .right-panel{grid-column:1;grid-row:4;display:flex;flex-direction:column;width:100%;margin:0;gap:10px;scroll-margin-top:16px}
-#explorePanel .bottom-kpis{grid-column:2;grid-row:4;grid-template-columns:1fr;gap:12px}
+#explorePanel .bottom-kpis{grid-column:1/-1;grid-row:4;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+/* The inspector runs the full width: the object on the left, its pictures on the right, then the live readings in a row. */
+#explorePanel .right-panel{grid-column:1/-1;grid-row:5;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:repeat(5,auto) 1fr;width:100%;margin:0;padding:24px;column-gap:36px;row-gap:12px;align-items:start;scroll-margin-top:16px}
+#explorePanel .right-panel>*{grid-column:1;margin:0;min-width:0}
+#explorePanel .right-panel>.inspector-heading{grid-column:1/-1}
+#explorePanel .right-panel>#axBack{justify-self:start}
+#explorePanel .right-panel>.epic-block{grid-column:2;grid-row:2/7}
+#explorePanel .right-panel:has(>.epic-block.hidden)>.feature-planet{grid-column:2;grid-row:2/7;align-self:center}
+#explorePanel .right-panel>:is(.signal-title,.observation-cards,.right-end){grid-column:1/-1}
+#explorePanel .right-panel .signal-title{margin-top:10px}
+#explorePanel .right-panel .observation-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+#explorePanel .right-panel .right-end{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
 #explorePanel .metric-card{padding:20px}
 #explorePanel .metric-card strong{font-size:24px}
 #explorePanel .object-description,.obs .obs-head p,.content-panel .content-top p,#app .lesson-card p,#aboutPanel p,.md-top p{font-size:16px;line-height:1.65;color:var(--muted)}
@@ -98,15 +108,17 @@ body .bc{background:#050d18;border-color:var(--line)}
 #scenePanel:not(.v4-fs) .scene-topline{top:13px;left:15px}
 #scenePanel:not(.v4-fs) h1{font-size:33px}
 #scenePanel:not(.v4-fs) .v4-bar{top:81px;left:8px;right:4px;max-width:none;gap:4px;justify-content:flex-start}
-#scenePanel:not(.v4-fs) .v4-bar button{font-size:11px;padding:6px;min-height:36px}
+#scenePanel:not(.v4-fs) .v4-bar button{font-size:12px;padding:6px;min-height:36px}
 #scenePanel:not(.v4-fs) .v4-layers{top:122px;left:8px;right:auto;max-height:calc(100% - 134px)}
 #scenePanel:not(.v4-fs) .scene-controls{bottom:112px;right:7px}
 #scenePanel:not(.v4-fs) .scene-controls button{width:35px;height:36px}
-#scenePanel:not(.v4-fs) .scene-modelnote{font-size:9px;right:auto;left:12px;max-width:95%;bottom:9px;text-align:left}
+#scenePanel:not(.v4-fs) .scene-modelnote{font-size:12px;right:auto;left:12px;max-width:95%;bottom:9px;text-align:left}
 #axFocus{left:12px;bottom:45px;max-width:96%}
 #axFocus button{padding:9px 11px;font-size:13px}
 #app .main-layout{gap:9px;grid-template-columns:100%}
-#explorePanel .bottom-kpis{grid-row:5;grid-column:1}
+#explorePanel .bottom-kpis{grid-template-columns:1fr}
+#explorePanel .right-panel{grid-template-columns:minmax(0,1fr);grid-template-rows:none;padding:16px}
+#explorePanel .right-panel>*,#explorePanel .right-panel>.epic-block,#explorePanel .right-panel:has(>.epic-block.hidden)>.feature-planet{grid-column:1;grid-row:auto}
 #explorePanel .left-panel{gap:6px}
 #explorePanel .search-wrap,#explorePanel .left-footer{min-width:0;margin:0}
 #explorePanel .location-glyph,#explorePanel .edit-glyph{display:none}
@@ -136,3 +148,26 @@ body.contrast #app :is(.glass-panel,.lesson-card,.obs-panel,.ax-entry){backgroun
 #axFlights h3{margin-block:10px}
 #scenePanel:not(.v4-fs) .scene-topline{z-index:1}
 @media(max-width:840px){#app .ax-lab-grid{grid-template-columns:1fr}#axFlights .ax-pair{gap:8px}#axFlights .ax-btn{padding:9px;font-size:12px}#axFlights h3{font-size:16px}#axFlights p{font-size:14px}#explorePanel .search-wrap input{font-size:16px}#explorePanel .location-button{min-height:48px}#explorePanel .left-footer>.eyebrow{display:none}#app .top-tabs{gap:1px}#app .tab{font-size:12px;padding:7px}}
+
+/* Room for the larger small print */
+#explorePanel .left-footer{width:200px}
+#explorePanel .epic-head{flex-wrap:wrap;gap:8px}
+#explorePanel .epic-buttons button{min-height:32px}
+@media(max-width:840px){
+#explorePanel .search-wrap kbd{display:none}
+#explorePanel .time-bar{flex-wrap:wrap}
+#explorePanel .time-bar .time-copy{flex:1 1 34%}
+#explorePanel .timemeta{display:none}
+#explorePanel .time-bar button{padding-inline:9px;letter-spacing:.4px}
+.v4-fs .v4-fs-time{flex-wrap:wrap;justify-content:space-between}
+.v4-fs .v4-fs-time input{order:5;flex:1 1 100%;min-height:28px}
+#explorePanel .time-bar input{order:5;flex:1 1 100%;min-height:32px}
+#scenePanel:not(.v4-fs) .v4-bar{flex-wrap:nowrap}
+#scenePanel:not(.v4-fs) .v4-bar button{font-size:12px;padding:6px 5px;letter-spacing:-.03em;white-space:nowrap}
+#explorePanel .epic-buttons button{min-height:40px;min-width:40px}
+}
+.v4-fs .v4-fs-brand{background:#0b0f17c9;border-radius:10px;padding:8px 12px;text-shadow:none}
+.v4-fs .v4-bar{top:max(88px,calc(env(safe-area-inset-top) + 82px))}
+.v4-fs .v4-layers{top:max(140px,calc(env(safe-area-inset-top) + 134px))}
+@media(max-width:840px){.v4-fs .v4-bar{top:max(106px,calc(env(safe-area-inset-top) + 100px))}.v4-fs .v4-layers{top:max(158px,calc(env(safe-area-inset-top) + 152px))}}
+.v4-fs .v4-fs-brand small{color:#c9d5e3;opacity:1}

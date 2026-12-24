@@ -81,9 +81,10 @@ export function createSunObservatory({ sunDisk, app, viewFromEarth }) {
   }
   function apply3D() {
     const note = q('[data-projnote]'), s = srcFor(S.filter);
-    if (!S.proj) { sunDisk.setOn(false); note.textContent = '3D projection is off. The 3D Sun uses its normal texture.'; return; }
-    if (!s.cached) { sunDisk.setOn(false); note.textContent = 'The 3D Sun keeps its normal texture: no fresh cached copy of this filter is available to project (the live NASA image cannot be used as a texture).'; return; }
-    sunDisk.load(s.cached, s.radius || 0.39, (ok) => { sunDisk.setOn(ok && S.proj && S.shown); note.textContent = ok ? `The 3D Sun now shows the live ${BYCODE[S.filter].name} image from ${fmtWhen(s.obs).split(' (')[0]}, projected onto the side facing Earth (the far side is not seen from Earth and keeps the normal texture). A real image placed on a model, not a simulation.` : 'The 3D Sun keeps its normal texture: the image could not be loaded as a texture.'; });
+    if (!S.proj) { sunDisk.setOn(false); note.textContent = '3D projection is off. The 3D Sun uses its normal drawn surface.'; return; }
+    if (!s.cached) { sunDisk.setOn(false); note.textContent = 'The 3D Sun keeps its normal drawn surface: no fresh cached copy of this filter is available to project (the live NASA image cannot be used as a texture).'; return; }
+    const visible = S.filter === 'HMIIC';
+    sunDisk.load(s.cached, s.radius || 0.39, (ok) => { sunDisk.grain(visible); sunDisk.setOn(ok && S.proj && S.shown); note.textContent = ok ? `The 3D Sun now shows the live ${BYCODE[S.filter].name} image from ${fmtWhen(s.obs).split(' (')[0]}, projected onto the side facing Earth (the far side is not seen from Earth and keeps the drawn surface). A real image placed on a model, not a simulation.${visible ? ' The fine grain is drawn on top by Hive Astra; the shading and any sunspots come from the photo.' : ''}` : 'The 3D Sun keeps its normal drawn surface: the image could not be loaded as a texture.'; });
   }
   function dataRows() {
     const o = (app && app.obs) || {}, st = o.status || {}; const rows = [];

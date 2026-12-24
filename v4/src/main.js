@@ -62,19 +62,20 @@ function boot() {
   const RAD = { sun: 1.5, mercury: 0.17, venus: 0.3, earth: 0.34, moon: 0.095, mars: 0.22, jupiter: 0.9, saturn: 0.75, uranus: 0.5, neptune: 0.48 };
   const MOON_DISP = 1.5;
   const glowTex = radialTexture([[0, 'rgba(255,236,190,1)'], [0.08, 'rgba(255,214,140,0.85)'], [0.25, 'rgba(255,170,80,0.28)'], [0.6, 'rgba(255,140,50,0.06)'], [1, 'rgba(255,120,40,0)']]);
-  const glareTex = glareTexture();
-  const sunMat = makeSunMaterial(tex(TEX + 'sun.webp'));
-  const sun = new THREE.Mesh(sphereGeo, sunMat); sun.scale.setScalar(RAD.sun); root.add(sun);
+  const coronaTex = coronaTexture();
+  const sunMat = makeSunMaterial(Q === 'mobile' ? 3 : 4);
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(1, 160, 80), sunMat); sun.scale.setScalar(RAD.sun); root.add(sun);
   // Sun observatory: a live SDO disk image can be projected onto the Earth-facing side of the model (orthographic, as seen from Earth, solar north up)
   sunMat.uniforms.uDisk.value.needsUpdate = true;
   const tmpQ2 = new THREE.Quaternion();
   const sunDisk = { mix: 0, target: 0, ready: false, loaded: '',
     load(url, radius, cb) { if (url === this.loaded) { cb && cb(true); return; } loader.load(url, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const old = sunMat.uniforms.uDisk.value; sunMat.uniforms.uDisk.value = t; if (old && old.dispose) old.dispose(); sunMat.uniforms.uDiskR.value = radius; this.ready = true; this.loaded = url; cb && cb(true); }, undefined, () => { this.ready = false; cb && cb(false); }); },
+    grain(on) { sunMat.uniforms.uGrain.value = on ? 1 : 0; },
     setOn(on) { this.target = on && this.ready ? 1 : 0; }, clear() { this.target = 0; this.ready = false; this.loaded = ''; } };
-  const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, color: 0xffffff }));
+  const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.4 }));
   sunGlow.scale.setScalar(RAD.sun * 10); root.add(sunGlow);
-  const sunGlare = new THREE.Sprite(new THREE.SpriteMaterial({ map: glareTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 }));
-  sunGlare.scale.setScalar(RAD.sun * 16); root.add(sunGlare);
+  const sunGlare = new THREE.Sprite(new THREE.SpriteMaterial({ map: coronaTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.9 }));
+  sunGlare.scale.setScalar(RAD.sun * 9); root.add(sunGlare);
 
   // Planets + Moon
   const bodies = {};
@@ -84,7 +85,7 @@ function boot() {
     const group = new THREE.Group(); group.name = id; root.add(group);
     let mat;
     if (id === 'earth') mat = makeEarthMaterial(earthDay, earthNight);
-    else mat = makePlanetMaterial(tex(TEX + id + '.webp'), { wrap: id === 'venus' ? 0.25 : ['jupiter', 'saturn', 'uranus', 'neptune'].includes(id) ? 0.08 : 0, limb: ['jupiter', 'saturn', 'uranus', 'neptune', 'venus'].includes(id) ? 1 : 0.15, ring: id === 'saturn', ringTex, amb: id === 'moon' ? 0.02 : 0.015 });
+    else mat = makePlanetMaterial(tex(TEX + id + '.webp'), { wrap: id === 'venus' ? 0.25 : ['jupiter', 'saturn', 'uranus', 'neptune'].includes(id) ? 0.08 : 0, limb: ['jupiter', 'saturn', 'uranus', 'neptune', 'venus'].includes(id) ? 1 : 0.15, ring: id === 'saturn', ringTex, amb: id === 'moon' ? 0.02 : 0.015, tone: { jupiter: 1.9, saturn: 1.6, uranus: 2.4, venus: 1.35, neptune: 1.2 }[id] || 1.1, gain: { uranus: 0.5, jupiter: 0.85, saturn: 0.9, venus: 0.85, neptune: 0.85 }[id] || 1 });
     const mesh = new THREE.Mesh(sphereGeo, mat); mesh.scale.setScalar(RAD[id]); group.add(mesh);
     const b = { id, group, mesh, mat, R: RAD[id], pos: new THREE.Vector3() };
     if (ATMO[id]) {
@@ -121,7 +122,7 @@ function boot() {
   const llv = (lat, lon, r = 1) => { const la = lat * Math.PI / 180, lo = lon * Math.PI / 180, c = Math.cos(la); return new THREE.Vector3(r * c * Math.cos(lo), r * Math.sin(la), -r * c * Math.sin(lo)); };
   const quakeMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uPx: { value: renderer.getPixelRatio() } },
-    vertexShader: `attribute float aMag; attribute vec3 aColor; uniform float uPx; varying vec3 vC; void main(){ vC = aColor; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = (2.5 + max(aMag - 2.5, 0.0) * 2.2) * uPx; }`,
+    vertexShader: `attribute float aMag; attribute vec3 aColor; uniform float uPx; varying vec3 vC; void main(){ vC = aColor; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; float seen = length(modelMatrix[0].xyz) * projectionMatrix[1][1] / max(-mv.z, 1e-4); gl_PointSize = (2.5 + max(aMag - 2.5, 0.0) * 2.2) * uPx * clamp(seen * 3.0, 0.12, 1.0); }`,
     fragmentShader: `varying vec3 vC; void main(){ vec2 p = gl_PointCoord * 2.0 - 1.0; float r = dot(p, p); if (r > 1.0) discard; float a = exp(-r * 2.5) + 0.35 * smoothstep(0.75, 0.9, r) * (1.0 - smoothstep(0.9, 1.0, r)); gl_FragColor = vec4(vC * a, 1.0); }`,
   });
   const quakes = new THREE.Points(new THREE.BufferGeometry(), quakeMat); quakes.renderOrder = 4; earthMesh.add(quakes);
@@ -334,6 +335,7 @@ function boot() {
       const x = o.x, y = o.y + Math.max(o.pr, 3) + 12; const w = el.offsetWidth || 40;
       let ok = o.vis && x > 10 && x < r.width - 10 && y > 70 && y < r.height - 30;
       if (o.id === 'moon' && earthItem && Math.hypot(o.x - earthItem.x, o.y - earthItem.y) < 22) ok = false;
+      if (ok && items.some((p) => p !== o && p.vis && p.z < o.z && p.pr > 12 && Math.hypot(p.x - o.x, p.y - o.y) < p.pr)) ok = false;   // hidden behind a nearer body
       if (ok && placed.some((p) => Math.abs(x - p.x) < (w + p.w) / 2 + 6 && Math.abs(y - p.y) < 14)) ok = false;
       el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`; el.style.left = '0'; el.style.top = '0'; el.style.opacity = ok ? '1' : '0'; if (ok) placed.push({ x, y, w });
     }
@@ -470,11 +472,11 @@ function boot() {
       controls.autoRotate = !state.paused && !state.lowMotion && !fly && !presenting; controls.autoRotateSpeed = focusId ? 0.35 : 0.18;
       if (!presenting) controls.update();
       celestial.position.copy(presenting ? new THREE.Vector3() : camera.position);
+      xr.update(dt, date);   // first, so that the light and air follow a model that is being moved
       const cam = presenting ? renderer.xr.getCamera() : camera;
       updateUniforms(cam);
       // glare grows a little when the Sun is near the view centre
-      sunGlare.material.rotation += dt * 0.02;
-      xr.update(dt, date);
+      if (!state.lowMotion) sunGlare.material.rotation += dt * 0.004;
       renderer.render(scene, camera);
       if (!presenting) updateOrreryLabels();
     } else {
@@ -509,11 +511,18 @@ function radialTexture(stops, size = 256) {
   const c = document.createElement('canvas'); c.width = c.height = size; const z = c.getContext('2d'); const g = z.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
   for (const [o, col] of stops) g.addColorStop(o, col); z.fillStyle = g; z.fillRect(0, 0, size, size); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-function glareTexture(size = 512) {
-  const c = document.createElement('canvas'); c.width = c.height = size; const z = c.getContext('2d'); z.translate(size / 2, size / 2); z.globalCompositeOperation = 'lighter';
-  for (let k = 0; k < 6; k++) { z.save(); z.rotate(k * Math.PI / 6 + 0.2); const g = z.createLinearGradient(-size / 2, 0, size / 2, 0); g.addColorStop(0, 'rgba(255,200,120,0)'); g.addColorStop(0.5, `rgba(255,225,170,${k % 2 ? 0.16 : 0.3})`); g.addColorStop(1, 'rgba(255,200,120,0)'); z.fillStyle = g; z.fillRect(-size / 2, -1.2, size, 2.4); z.restore(); }
-  const g2 = z.createRadialGradient(0, 0, size * 0.18, 0, 0, size * 0.22); g2.addColorStop(0, 'rgba(255,190,120,0)'); g2.addColorStop(0.5, 'rgba(160,200,255,0.06)'); g2.addColorStop(1, 'rgba(255,190,120,0)'); z.fillStyle = g2; z.beginPath(); z.arc(0, 0, size * 0.22, 0, Math.PI * 2); z.fill();
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+/** The corona: soft streamers of uneven length that fade outward. An illustration, computed once. The disk fills the inner 2/9. */
+function coronaTexture(size = 512) {
+  const c = document.createElement('canvas'); c.width = c.height = size; const z = c.getContext('2d'), im = z.createImageData(size, size), R = size / 9;
+  const waves = [[3, 0.4, 0.30], [5, 2.1, 0.26], [8, 4.4, 0.20], [13, 1.2, 0.13], [21, 5.3, 0.08], [34, 3.7, 0.05]];
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const dx = x + 0.5 - size / 2, dy = y + 0.5 - size / 2, r = Math.hypot(dx, dy) / R, a = Math.atan2(dy, dx), h = Math.max(r - 1, 0);
+    let w = 0; for (const [n, ph, k] of waves) w += k * Math.sin(n * a + ph + 0.35 * Math.sin(2 * a + ph) + h * 0.12 * (n % 2 ? 1 : -1));
+    const reach = 0.55 + 0.5 * Math.max(0, 0.45 + w), edge = Math.max(0, 1 - Math.max(0, r - 2.4) / 2.1);
+    const v = (0.42 * Math.exp(-h / 0.1) + 0.3 * Math.exp(-h / reach)) * edge * edge + (((x * 7 + y * 13) % 5) - 2) / 1400, i = (y * size + x) * 4;
+    im.data[i] = 255; im.data[i + 1] = 150 + 70 * Math.exp(-h / 0.25); im.data[i + 2] = 62 + 90 * Math.exp(-h / 0.2); im.data[i + 3] = r > 4.45 ? 0 : 255 * Math.min(1, Math.max(0, v));
+  }
+  z.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 function diamondTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64; const z = c.getContext('2d'); z.translate(32, 32); z.rotate(Math.PI / 4);
