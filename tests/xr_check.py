@@ -32,14 +32,14 @@ async def above_sun(pg):
     c = await pg.evaluate("(async()=>{H.right.updateAxes('thumbstick',0,1);await wait(6);H.right.updateAxes('thumbstick',0,0);await wait();return G()})()"); assert c['far'] > b['far'], 'stick back moves you away'
     d = await pg.evaluate("(async()=>{await tap('right','thumbstick');return G()})()"); near(d['pitch'], a['pitch'], 1e-9, 'stick press resets the angle'); near(d['far'], a['far'], 1e-9, 'and the distance')
     seen = []
-    for i in range(4):
+    for i in range(5):
         await pg.evaluate("tap('right','a-button')"); seen.append((await pg.evaluate('G()'))['look']); await pg.wait_for_function('__astra3d.xr.stage.footage()', timeout=30000)
-    assert seen == [1, 2, 3, 0], seen
+    assert seen == [1, 2, 3, 4, 0], seen
     kept = await pg.evaluate("""(async()=>{const s=__astra3d.xr.stage,u=s.live.u,v=u.uFine.value.image,clip=u.uTex.value;
       const vids=[v,clip.image];vids.forEach(x=>Object.defineProperty(x,'readyState',{get:()=>1,configurable:true}));s.update(false);
       const ok=[v.tagName,clip.image.tagName,u.uFine.value.image===v,u.uConv.value.image===v,u.uTex.value===clip];vids.forEach(x=>delete x.readyState);return ok})()""")
     assert kept == ['VIDEO', 'VIDEO', True, True, True], f'the picture stays while a clip jumps back to its start: {kept}'
-    names = await pg.evaluate("__astra3d.xr.stage.LOOKS.map(l => l.name)"); assert names[2:] == ['Boiling layers', 'Living Sun'], names
+    names = await pg.evaluate("__astra3d.xr.stage.LOOKS.map(l => l.name)"); assert names[2:] == ['Boiling layers', 'Living Sun', 'Magnetic map'], names
     return 'passed'
 async def main():
     errs, rep = [], {}
