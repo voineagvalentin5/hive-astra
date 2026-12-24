@@ -21,6 +21,21 @@ async def grab(pg):
     r4 = await pg.evaluate("(async()=>{btn('right','squeeze',1);btn('left','squeeze',1);await wait();H.right.position.set(.4,1.2,-.4);H.left.position.set(-.4,1.2,-.4);await wait();const o=R();btn('left','squeeze',0);btn('right','squeeze',0);await wait();return o})()"); near(r4['s'] / r0['s'], 2, .02, 'hands twice as far apart doubles the size')
     r5 = await pg.evaluate("(async()=>{await tap('right','thumbstick');return R()})()"); near(r5['s'], r0['s'], 1e-9, 'stick press resets size'); near(r5['p'][1], r0['p'][1], 1e-6, 'stick press resets height')
     return 'passed'
+async def above_sun(pg):
+    """Next trigger press after the sky: a huge Sun ahead and below, with moving footage; grip swings it, stick Y changes the distance, A changes the look."""
+    await pg.evaluate("window.G=()=>{const s=__astra3d.xr.stage;return{on:s.on,look:s.look,pitch:s.pitch,az:s.az,far:s.far}}")
+    a = await pg.evaluate("(async()=>{await tap('right','trigger');return G()})()"); assert a['on'], 'trigger after the sky goes above the Sun'
+    assert .52 < a['pitch'] < .79, 'you look down at it by 30 to 45 degrees'
+    await pg.wait_for_function('__astra3d.xr.stage.footage()', timeout=30000)
+    b = await pg.evaluate("(async()=>{H.right.position.set(0,1.2,-.5);await wait();btn('right','squeeze',1);await wait();H.right.position.set(.15,1.0,-.5);await wait();btn('right','squeeze',0);await wait();H.right.position.set(0,1.2,-.5);await wait();return G()})()")
+    assert b['az'] > a['az'] + .15 and b['pitch'] > a['pitch'] + .15, f'the Sun follows the hand: {a} {b}'
+    c = await pg.evaluate("(async()=>{H.right.updateAxes('thumbstick',0,1);await wait(6);H.right.updateAxes('thumbstick',0,0);await wait();return G()})()"); assert c['far'] > b['far'], 'stick back moves you away'
+    d = await pg.evaluate("(async()=>{await tap('right','thumbstick');return G()})()"); near(d['pitch'], a['pitch'], 1e-9, 'stick press resets the angle'); near(d['far'], a['far'], 1e-9, 'and the distance')
+    seen = []
+    for i in range(3):
+        await pg.evaluate("tap('right','a-button')"); seen.append((await pg.evaluate('G()'))['look']); await pg.wait_for_function('__astra3d.xr.stage.footage()', timeout=30000)
+    assert seen == [1, 2, 0], seen
+    return 'passed'
 async def main():
     errs, rep = [], {}
     async with async_playwright() as p:
@@ -49,7 +64,9 @@ async def main():
         await pg.evaluate("tap('right','a-button')"); await asyncio.sleep(1.5)
         rep['timelapse'] = await pg.evaluate('__astra3d.xr.lastAction'); rep['shift_days'] = await pg.evaluate('HiveAstraApp.state.shiftDays'); assert rep['timelapse'] == 'timelapse:on' and rep['shift_days'] > 0
         await pg.evaluate("tap('right','a-button')"); assert await pg.evaluate('__astra3d.xr.lastAction') == 'timelapse:off'
+        rep['sun'] = await above_sun(pg); await pg.screenshot(path=f'{OUT}/vr_sun.png')
         await pg.evaluate("__astra3d.xr.enter()"); await asyncio.sleep(1.5)
+        assert await pg.evaluate("!__astra3d.xr.stage.on && !__astra3d.xr.stage.footage() && __astra3d.mode === 'orrery'"), 'leaving VR stops the Sun view'
         rep['exited'] = not await pg.evaluate('__astra3d.renderer.xr.isPresenting'); back = await pg.evaluate('R()'); rep['root_scale_restored'] = back['s']; assert rep['exited'] and back == desk, 'exit restores the desktop view'
         rep['perf'] = await pg.evaluate('__astra3d.perf()'); rep['errors'] = errs
         json.dump(rep, open(f'{OUT}/report.json', 'w'), indent=1); print(json.dumps(rep, indent=1))

@@ -1,0 +1,19 @@
+{
+ "source": "NASA/SDO and the AIA, EVE, and HMI science teams",
+ "clips": {
+  "0304": {
+   "from": "2026-12-23T00:08Z",
+   "to": "2026-12-23T23:59Z",
+   "stills": 142,
+   "radius": 0.427,
+   "bytes": 7535082
+  },
+  "0171": {
+   "from": "2026-12-23T00:07Z",
+   "to": "2026-12-23T23:57Z",
+   "stills": 142,
+   "radius": 0.427,
+   "bytes": 4354091
+  }
+ }
+}

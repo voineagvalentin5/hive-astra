@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { A, PLANETS, DISP, helio, geoMoon, orientation, orbitPath, horizon, altAzToVec, skyMatrix, loadStars, M_EQJ_SCENE } from './ephem.js';
 import { ATMO, makeAtmoShell, makeEarthMaterial, makePlanetMaterial, makeRingMaterial, makeSunMaterial, makeStarMaterial, makeMilkyWayMaterial, makeSkyMaterial } from './shaders.js';
-import { setupXR } from './xr.js';
+import { createSunStage } from './sunstage.js'; import { setupXR } from './xr.js';
 import { setupImmersive } from './immersive.js';
 
 const P = new URLSearchParams(location.search);
@@ -463,7 +463,8 @@ function boot() {
   const imm = setupImmersive({ onEnter: () => { if (!focusId && mode === 'orrery') dolly(1.22); }, panel, DATA, state, app, playBtn, sunDisk, dive, undive, saveView, setHold: (v) => { hold = !!v; }, now, resize, getMode: () => mode, setMode, focus: (id, inst, near, view) => focus(id, inst, near, view), aimSkyAt, horizon,
     observer: () => (window.HiveAstraObserver ? window.HiveAstraObserver.get() : { name: 'Your sky', lat: 40, lon: -100 }) });
   // ---------- XR ----------
-  const xr = setupXR({ renderer, button: $('v4VR'), scene, skyScene, root, bodies, RAD, getMode: () => mode, setMode, getDate: now, togglePlay: (on) => { playing = on; playBtn.textContent = playing ? 'PAUSE Ⅱ' : 'PLAY ▶'; }, skyRoot, camera, skyCam, DATA });
+  const stage = createSunStage({ base: BASE, celestial, home: scene });
+  const xr = setupXR({ stage, startAtSun: () => imm.active && state.selected === 'sun', reduced: () => !!state.lowMotion, renderer, button: $('v4VR'), scene, skyScene, root, bodies, RAD, getMode: () => mode, setMode, getDate: now, togglePlay: (on) => { playing = on; playBtn.textContent = playing ? 'PAUSE Ⅱ' : 'PLAY ▶'; }, skyRoot, camera, skyCam, DATA });
 
   // ---------- loop ----------
   let tPrev = performance.now(); let frames = 0; const ft = []; let lastT = performance.now();
@@ -476,7 +477,8 @@ function boot() {
     const date = now();
     sunMat.uniforms.uTime.value += state.lowMotion ? 0 : dt;
     { const k = 1 - Math.exp(-dt * 4); sunDisk.mix += (sunDisk.target - sunDisk.mix) * k; if (Math.abs(sunDisk.target - sunDisk.mix) < 0.004) sunDisk.mix = sunDisk.target; sunMat.uniforms.uDiskMix.value = sunDisk.mix * 0.96; }
-    if (mode === 'orrery') {
+    if (presenting && stage.on) { celestial.position.set(0, 0, 0); xr.update(dt, date); updateUniforms(renderer.xr.getCamera()); renderer.render(stage.scene, camera); }
+    else if (mode === 'orrery') {
       updateOrrery(date);
       if (fly) {
         fly.t = Math.min(1, fly.t + dt / fly.dur); const e = fly.t < 0.5 ? 4 * fly.t ** 3 : 1 - Math.pow(-2 * fly.t + 2, 3) / 2;
