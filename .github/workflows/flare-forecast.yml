@@ -1,9 +1,12 @@
-# Flare chances today: once a day, just after 00:00 UTC. The later runs only fill in what an earlier one could not (NOAA offline, a delayed job).
+# Flare chances today: one forecast a day, made as soon as possible after NOAA's 00:30 UTC sunspot report. GitHub starts scheduled jobs hours late and skips many,
+# so this asks every hour; a run that finds nothing new writes nothing.
 name: Flare forecast
 on:
   schedule:
-    - cron: "35 0,3,9 * * *"
+    - cron: "37 * * * *"
   workflow_dispatch: {}
+concurrency:
+  group: flare-forecast
 permissions:
   contents: write
 jobs:
