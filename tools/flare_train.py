@@ -6,14 +6,16 @@
   python tools/flare_train.py FOLDER           the same test, then learn from everything up to STOP and write data/flare/model.json and record.json
 
 Needs numpy and h5py. Sources: NASA GSFC / NOAA GOES flare lists; NOAA SWPC daily event reports and Solar Region Summaries; NOAA NCEI GOES X-ray daily background;
-NOAA's own past forecasts from the NASA CCMC flare scoreboard. Two repairs: flares before 2019-12-09 are divided by 0.7 (NOAA's old listing scale), and flares or region numbers
-missing from the yearly lists are filled in from the daily reports."""
+NOAA's own past forecasts from the NASA CCMC flare scoreboard. Three repairs: flares before 2019-12-09 are divided by 0.7 (NOAA's old listing scale); flares or region numbers
+missing from the yearly lists are filled in from the daily reports; and where the lists give a peak outside the flare itself (28 since 1996) it is put at midnight, or at the start if the flare did not cross midnight, which is where the
+eight that were checked against the satellite's 1-minute record had peaked: the lists seem to lose the time of a peak that falls exactly on 00:00."""
 import datetime as dt, glob, json, os, sys, warnings
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from flare_model import *
 STOP = day('2026-11-01')                                      # what is published has not seen anything after this
+REPLAY = '2026-07-04'                                         # the day replayed on the page (storm.js): what both forecasts said about it is kept in record.json
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'flare')
 yr = lambda y: day(f'{y}-01-01')
 NGDC = 'https://www.ngdc.noaa.gov/stp/space-weather/swpc-products/daily_reports/'
@@ -38,22 +40,24 @@ def fetch(folder):
         return 0
     with ThreadPoolExecutor(6) as p: print(len(want), 'files,', sum(p.map(one, want)), 'not available')
 
+def peak(s, p, e): return p if (p - s) % 1440 <= (e - s) % 1440 else 0 if e < s else s            # minutes of start, peak and end; a peak outside the flare is a slip: see above
 def flares(folder):
-    row = re.compile(r'^\s*(\d{1,2}-[A-Z][a-z]{2}-\d{4}) (\d\d):(\d\d)\s+(\d\d):(\d\d)\s+\d\d:\d\d\s+([ABCMX])\s*([\d.]+)\s*(.*)$'); out = set()
+    row = re.compile(r'^\s*(\d{1,2}-[A-Z][a-z]{2}-\d{4}) (\d\d):(\d\d)\s+(\d\d):(\d\d)\s+(\d\d):(\d\d)\s+([ABCMX])\s*([\d.]+)\s*(.*)$'); out = set()
     for f in sorted(glob.glob(os.path.join(folder, 'lists/*.txt'))):
         for line in open(f, encoding='latin-1'):
             m = row.match(line)
             if not m: continue
-            d = days(dt.datetime.strptime(m[1], '%d-%b-%Y')); s, p = d + (int(m[2]) * 60 + int(m[3])) / 1440, d + (int(m[4]) * 60 + int(m[5])) / 1440; r = re.search(r'(\d{4,5})\s*$', m[8]); out.add((round(p + (p < s - 1e-6), 5), SIZE[m[6]] * float(m[7] or 1), int(r[1]) % 10000 if r else -1))
-    a = np.array(sorted(out)); ev = {}; row = re.compile(r'^\s*(\d+)\s*\+?\s+[A-Z]?(\d{4}|////)\s+[A-Z]?(\d{4})\s+[A-Z]?(?:\d{4}|////)\s+\S+\s+\S+\s+(XRA|FLA)\s+(.*)$')
+            d = days(dt.datetime.strptime(m[1], '%d-%b-%Y')); s, p, e = [int(m[i]) * 60 + int(m[i + 1]) for i in (2, 4, 6)]; r = re.search(r'(\d{4,5})\s*$', m[10])
+            p = peak(s, p, e); out.add((round(d + p / 1440 + (p < s), 5), SIZE[m[8]] * float(m[9] or 1), int(r[1]) % 10000 if r else -1))
+    a = np.array(sorted(out)); ev = {}; row = re.compile(r'^\s*(\d+)\s*\+?\s+[A-Z]?(\d{4}|////)\s+[A-Z]?(\d{4})\s+[A-Z]?(\d{4}|////)\s+\S+\s+\S+\s+(XRA|FLA)\s+(.*)$')
     for f in sorted(glob.glob(os.path.join(folder, 'ev/*.txt'))):
         d = days(dt.datetime.strptime(os.path.basename(f)[:8], '%Y%m%d')); region = {}; seen = []
         for line in open(f, encoding='latin-1'):
             m = row.match(line)
             if not m: continue
-            r = re.search(r'\s(\d{4,5})\s*$', m[5]); r = int(r[1]) % 10000 if r else -1; c = re.search(r'\b([ABCMX])\s*([\d.]+)', m[5])
-            if m[4] == 'FLA': region.setdefault(m[1], r)          # the optical sighting often knows the region when the X-ray line does not
-            elif c: p = int(m[3][:2]) * 60 + int(m[3][2:]); b = int(m[2][:2]) * 60 + int(m[2][2:]) if m[2] != '////' else 0; seen.append((d + (p + 1440 * (p < b)) / 1440, SIZE[c[1]] * float(c[2]), r, m[1]))
+            r = re.search(r'\s(\d{4,5})\s*$', m[6]); r = int(r[1]) % 10000 if r else -1; c = re.search(r'\b([ABCMX])\s*([\d.]+)', m[6])
+            if m[5] == 'FLA': region.setdefault(m[1], r)          # the optical sighting often knows the region when the X-ray line does not
+            elif c: b, p, e = [int(q[:2]) * 60 + int(q[2:]) if q != '////' else None for q in m.group(2, 3, 4)]; p = p if b is None or e is None else peak(b, p, e); b = b or 0; seen.append((d + (p + 1440 * (p < b)) / 1440, SIZE[c[1]] * float(c[2]), r, m[1]))
         for p, v, r, n in seen: ev[round(p, 4)] = (p, v, r if r >= 0 else region.get(n, -1))
     e = np.array([ev[k] for k in sorted(ev)])
     def near(x, y): i = np.clip(np.searchsorted(x, y), 1, len(x) - 1); return np.where(abs(x[i - 1] - y) < abs(x[i] - y), i - 1, i)
@@ -132,7 +136,7 @@ def test(d, O):
             if l == 0:                                        # when it said about 30%, how often did it happen?
                 for name, q in (('bins', p), ('noaa_bins', n)): b = np.clip((q * 10).astype(int), 0, 9); r[name] = [[round(q[b == i].mean(), 3), round(y[b == i].mean(), 3), int((b == i).sum())] for i in range(10) if (b == i).sum() >= 15]
             print(f'{c} or bigger, {l + 1} day{"s" * (l > 0)} ahead, {k.sum()} days, {int(y.sum())} with one: squared error {r["ours"]} (NOAA {r["noaa"]}, {1 - r["ours"] / r["noaa"]:+.0%}); ranking {r["rank"][0]} (NOAA {r["rank"][1]})')
-    return dict(since='2020-01-01', until=date(T[-1]), scores=out)
+    i = int(day(REPLAY)) - int(T[0]); return dict(since='2020-01-01', until=date(T[-1]), scores=out, replay=dict(d=REPLAY, ours=[round(float(v), 3) for v in P[0, i]], noaa=[round(float(v), 3) for v in N[0, i]]))
 
 if __name__ == '__main__':
     folder = sys.argv[1]; warnings.filterwarnings('ignore', category=RuntimeWarning)

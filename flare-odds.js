@@ -166,8 +166,14 @@ function all(){$$('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',+b.dat
 box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(b.classList.contains('fo-pause')){const vid=$('.fo-clip');if(vid.paused){clipPaused=false;playClip();b.textContent='Pause';b.setAttribute('aria-pressed','true')}else{vid.pause();clipPaused=true;b.textContent='Play';b.setAttribute('aria-pressed','false');tickClip()}return}if(d.kind){kind=+d.kind;all()}else if(d.look){look=d.look;sun()}else if(d.span){tab=d.span;record()}else if(d.n||d.g){pick=+(d.n||d.g);group()}});
 box.addEventListener('pointerover',e=>{const b=e.pointerType==='mouse'&&e.target.closest('.fo-mark');if(b&&+b.dataset.n!==pick){pick=+b.dataset.n;group()}});
 window.addEventListener('astra:signals',()=>{if(!J)return;odds();const g=window.HiveSignals&&window.HiveSignals.F.flares;if(g){events=parseEvents(events._raw||[],g);flareNote()}});
-const land=()=>{const nav=document.querySelector('.bc'),top=(nav?nav.getBoundingClientRect().height:52)+10;box.style.scrollMarginTop=top+'px';box.scrollIntoView({block:'start',behavior:'instant'})};
-const open=()=>{if(location.hash!=='#flares')return;const a=window.__astra3d;if(a&&a.imm&&a.imm.active)a.imm.exit();document.querySelector('.tab[data-tab="signals"]').click();if(location.hash!=='#flares')history.replaceState(null,'','#flares');let n=0;const tick=()=>{land();if(++n<16)setTimeout(tick,220)};tick();window.addEventListener('astra:signals',land,{once:true})};   // #flares opens this card from anywhere, and keeps landing while content above finishes loading
+// #flares opens this card from anywhere, #fireworks the replay below it (storm.js). The page grows while its feeds load, so the panel is held in place until it settles or the visitor moves.
+function open(){
+  const hash=location.hash,el=document.getElementById({'#flares':'flareOdds','#fireworks':'fireworks'}[hash]);if(!el)return;const a=window.__astra3d;if(a&&a.imm&&a.imm.active)a.imm.exit();document.querySelector('.tab[data-tab="signals"]').click();
+  if(location.hash!==hash)history.replaceState(null,'',hash);
+  const nav=document.querySelector('.bc'),top=(nav?nav.getBoundingClientRect().height:52)+10;el.style.scrollMarginTop=top+'px';
+  const go=()=>el.scrollIntoView({block:'start',behavior:'instant'}),grow=new ResizeObserver(go),moves=['wheel','touchstart','pointerdown','keydown'],stop=()=>{grow.disconnect();clearTimeout(end);moves.forEach(t=>removeEventListener(t,stop,true))},end=setTimeout(stop,9000);
+  moves.forEach(t=>addEventListener(t,stop,{capture:true,passive:true}));go();setTimeout(()=>{go();grow.observe(document.body)},300);
+}
 window.addEventListener('hashchange',open);setTimeout(open,0);
 const read=f=>fetch(f,{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()});
 const near=()=>{const r=box.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight+240};

@@ -21,6 +21,13 @@ async def grab(pg):
     r4 = await pg.evaluate("(async()=>{btn('right','squeeze',1);btn('left','squeeze',1);await wait();H.right.position.set(.4,1.2,-.4);H.left.position.set(-.4,1.2,-.4);await wait();const o=R();btn('left','squeeze',0);btn('right','squeeze',0);await wait();return o})()"); near(r4['s'] / r0['s'], 2, .02, 'hands twice as far apart doubles the size')
     r5 = await pg.evaluate("(async()=>{await tap('right','thumbstick');return R()})()"); near(r5['s'], r0['s'], 1e-9, 'stick press resets size'); near(r5['p'][1], r0['p'][1], 1e-6, 'stick press resets height')
     return 'passed'
+async def stormy_day(pg):
+    """The 4 July 2026 look: at the time of the day's biggest flare the clock, the X-ray record and the name on the Sun agree, and the name sits level in your view."""
+    s = await pg.evaluate("""(async()=>{const s=__astra3d.xr.stage,m=s.storm,v=s.film();for(let i=0;i<200&&!m.group.visible;i++)await wait(1);v.pause();const at=async t=>{const done=new Promise(r=>v.addEventListener('seeked',r,{once:true}));v.currentTime=t;await done;await wait()};
+      await at(11.42);const cam=__astra3d.renderer.xr.getCamera().cameras[0],tilt=m.group.children.filter(q=>q.visible).map(q=>{const P=x=>q.localToWorld(q.position.clone().set(x,0,0)).project(cam),a=P(-.4),b=P(.4),e=cam.projectionMatrix.elements;return Math.atan2((b.y-a.y)/e[5],(b.x-a.x)/e[0])*180/Math.PI});
+      const big={now:m.now,min:m.minute,xray:m.xray,strip:m.strip.visible,tilt};await at(6.9);const calm={now:m.now,min:m.minute};v.play();return{big,calm}})()""")
+    big = s['big']; assert big['now'] == 'X1.3' and big['strip'], s; near(big['min'], 1251, 12, 'the clock at the biggest flare'); assert big['xray'] > 100, 'the X-ray record is still high just after it'
+    assert big['tilt'] and max(abs(t) for t in big['tilt']) < 1.5, f"names sit level: {big['tilt']}"; assert s['calm']['now'] == '', f"no name between flares: {s['calm']}"
 async def above_sun(pg):
     """Next trigger press after the sky: a huge Sun ahead and below, with moving footage; grip swings it, stick Y changes the distance, A changes the look."""
     await pg.evaluate("window.G=()=>{const s=__astra3d.xr.stage;return{on:s.on,look:s.look,pitch:s.pitch,az:s.az,far:s.far}}")
@@ -32,14 +39,15 @@ async def above_sun(pg):
     c = await pg.evaluate("(async()=>{H.right.updateAxes('thumbstick',0,1);await wait(6);H.right.updateAxes('thumbstick',0,0);await wait();return G()})()"); assert c['far'] > b['far'], 'stick back moves you away'
     d = await pg.evaluate("(async()=>{await tap('right','thumbstick');return G()})()"); near(d['pitch'], a['pitch'], 1e-9, 'stick press resets the angle'); near(d['far'], a['far'], 1e-9, 'and the distance')
     seen = []
-    for i in range(5):
+    for i in range(6):
         await pg.evaluate("tap('right','a-button')"); seen.append((await pg.evaluate('G()'))['look']); await pg.wait_for_function('__astra3d.xr.stage.footage()', timeout=30000)
-    assert seen == [1, 2, 3, 4, 0], seen
+        if seen[-1] == 2: await stormy_day(pg)
+    assert seen == [1, 2, 3, 4, 5, 0], seen
     kept = await pg.evaluate("""(async()=>{const s=__astra3d.xr.stage,u=s.live.u,v=u.uFine.value.image,clip=u.uTex.value;
       const vids=[v,clip.image];vids.forEach(x=>Object.defineProperty(x,'readyState',{get:()=>1,configurable:true}));s.update(false);
       const ok=[v.tagName,clip.image.tagName,u.uFine.value.image===v,u.uConv.value.image===v,u.uTex.value===clip];vids.forEach(x=>delete x.readyState);return ok})()""")
     assert kept == ['VIDEO', 'VIDEO', True, True, True], f'the picture stays while a clip jumps back to its start: {kept}'
-    names = await pg.evaluate("__astra3d.xr.stage.LOOKS.map(l => l.name)"); assert names[2:] == ['Boiling layers', 'Living Sun', 'Magnetic map'], names
+    names = await pg.evaluate("__astra3d.xr.stage.LOOKS.map(l => l.name)"); assert names[3:] == ['Boiling layers', 'Living Sun', 'Magnetic map'], names
     return 'passed'
 async def main():
     errs, rep = [], {}
