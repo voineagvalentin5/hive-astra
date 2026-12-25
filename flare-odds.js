@@ -12,18 +12,24 @@ const size=v=>{const [l,s]=v>=100?['X',100]:v>=10?['M',10]:v>=1?['C',1]:v>=.1?['
 let J,REC,log=[],now={},shots={},kind=0,pick=null,look='0171',tab='month',shown=null;
 
 // ---------- today ----------
-function flaresToday(){const f=window.HiveSignals&&window.HiveSignals.F.flares;if(!Array.isArray(f))return null;const d=now.d,o=[];f.forEach(e=>{const m=/^([ABCMX])([\d.]+)$/.exec(e.max_class||'');if(m&&String(e.max_time).startsWith(d))o.push([{A:.01,B:.1,C:1,M:10,X:100}[m[1]]*m[2],e.max_time])});return o}
+const utc=()=>new Date().toISOString().slice(0,10);
+function row(){                                                            // today's forecast or, until the daily job has saved it, what the last one said about today
+  const d=utc(),r=log.find(x=>x.d===d),k=Math.round((new Date(d)-new Date(now.d))/DAY),n=now.next;if(r&&r.d===now.d)return{...r,ahead:0};
+  return k>0&&n.ours[k-1]?{d,ours:n.ours[k-1],noaa:n.noaa[k-1],raw:n.raw[k-1],ahead:k}:{...log.find(x=>x.d===now.d),ahead:0};
+}
+function flaresToday(d){const f=window.HiveSignals&&window.HiveSignals.F.flares;if(!Array.isArray(f))return null;const o=[];f.forEach(e=>{const m=/^([ABCMX])([\d.]+)$/.exec(e.max_class||'');if(m&&String(e.max_time).startsWith(d))o.push([{A:.01,B:.1,C:1,M:10,X:100}[m[1]]*m[2],e.max_time])});return o}
 function odds(){
-  const utc=new Date().toISOString().slice(0,10),r=log.find(x=>x.d===now.d),fresh=now.d===utc,m=r.ours[1],seen=fresh?flaresToday():null,edge=when(now.d+'T00:00Z',{timeZone:'America/New_York',hour:'numeric'});
-  $('.fo-day').textContent=fresh?`TODAY · ${day(now.d).toUpperCase()} UTC (${edge} TO ${edge} ET)`:`NO FORECAST YET FOR TODAY · SHOWING ${day(now.d).toUpperCase()} (UTC)`;
+  const r=row(),fresh=r.d===utc(),m=r.ours[1],seen=fresh?flaresToday(r.d):null;window.HiveFlares={d:r.d,ours:r.ours,noaa:r.noaa,pct};      // also for the full-screen Sun and the VR panel
+  const edge=when(r.d+'T00:00Z',{timeZone:'America/New_York',hour:'numeric'});
+  $('.fo-day').textContent=fresh?`TODAY · ${day(r.d).toUpperCase()} UTC (${edge} TO ${edge} ET)${r.ahead?` · FROM THE FORECAST OF ${day(now.d).toUpperCase()}`:''}`:`NO FORECAST YET FOR TODAY · SHOWING ${day(r.d).toUpperCase()} (UTC)`;
   const mood=m<.05?'A very quiet':m<.15?'A quiet':m<.4?'A restless':m<.7?'An active':'A stormy';
   $('.fo-lead').innerHTML=`<b>${mood} Sun${fresh?' today':''}.</b> ${m<.01?'Fewer than 1 day in 100 like this brings':m<.4?`About 1 day in ${Math.round(1/m)} like this brings`:`About ${Math.round(m*10)} days in 10 like this bring`} a medium (M) flare.`;
   $('.fo-rows').innerHTML=KIND.map(([k,name,min],i)=>{const bar=(who,p)=>`<div class="fo-bar ${who}"><i style="width:${p==null?0:Math.max(p*100,.6)}%"></i></div><b>${pct(p)}</b>`,hit=seen&&seen.filter(e=>e[0]>=min).sort((a,b)=>b[0]-a[0])[0];
     return `<div class="fo-row${i===kind?' on':''}"><span class="fo-kind"><strong>${k}</strong>${cap(name)}</span><div class="fo-pair"><small>Astra</small>${bar('ours',r.ours[i])}<small>NOAA</small>${bar('noaa',r.noaa&&r.noaa[i])}</div><span class="fo-so${hit?' yes':''}">${!seen?'':hit?`<b>✓ Had one</b>${size(hit[0])} at ${et(hit[1])}`:'None so far'}</span></div>`}).join('');
   const said=r.raw&&r.raw.map(pct);$('.fo-what').textContent=`${KIND[kind][3]} The bars show the chance of at least one flare that size or bigger, and each letter is ten times stronger than the one before.${said?` NOAA gives C, M and X separately (${said[0]}, ${said[1]} and ${said[2]}); here they are added up to match.`:''}`;
-  const n=now.next,cols=[now.d,later(now.d,1),later(now.d,2)],get=who=>[r[who],...n[who]].map(v=>v&&v[kind]);
-  $('.fo-next').innerHTML=`<h4>Next three days, ${KIND[kind][0]} or bigger</h4><table><thead><tr><th></th>${cols.map((d,i)=>`<th>${i||!fresh?when(d+'T00:00Z',{timeZone:'UTC',weekday:'short'})+' '+(+d.slice(8)):'Today'}</th>`).join('')}</tr></thead><tbody>${[['ours','Astra'],['noaa','NOAA']].map(([w,name])=>`<tr class="${w}"><th scope="row">${name}</th>${get(w).map(v=>`<td>${pct(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-  const [g,below]=now.glow,L=now.last.M,ago=L&&Math.max(0,Math.round((new Date(now.d+'T00:00Z')-new Date(L[0]))/DAY)),N=now.regions.length,spotted=now.regions.filter(q=>q.area).length,F=[
+  const n=now.next,get=who=>[r[who],...n[who].slice(r.ahead)].map(v=>v&&v[kind]),cols=get('ours').map((_,i)=>later(r.d,i));
+  $('.fo-next').innerHTML=`<h4>${cols.length>1?`Next ${cols.length===3?'three':'two'} days`:'Today'}, ${KIND[kind][0]} or bigger</h4><table><thead><tr><th></th>${cols.map((d,i)=>`<th>${i||!fresh?when(d+'T00:00Z',{timeZone:'UTC',weekday:'short'})+' '+(+d.slice(8)):'Today'}</th>`).join('')}</tr></thead><tbody>${[['ours','Astra'],['noaa','NOAA']].map(([w,name])=>`<tr class="${w}"><th scope="row">${name}</th>${get(w).map(v=>`<td>${pct(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  const [g,below]=now.glow,L=now.last.M,ago=L&&Math.max(0,Math.round((new Date(r.d+'T00:00Z')-new Date(L[0]))/DAY)),N=now.regions.length,spotted=now.regions.filter(q=>q.area).length,F=[
     [`X-ray glow ${size(g*1e6)}`,below<.5?`Dimmer than on ${Math.round((1-below)*100)}% of days in the past year`:`Brighter than on ${Math.round(below*100)}% of days in the past year`],
     L?[`Last M flare ${ago<1?'yesterday':ago===1?'1 day ago':ago+' days ago'}`,`${size(L[1])} on ${when(L[0],{timeZone:'UTC',month:'short',day:'numeric'})}`]:['No M flare lately','None in the past year'],
     [`${N||'No'} sunspot group${N===1?'':'s'} facing us`,!N?'Nothing to watch':spotted===N?`Likeliest to flare: ${now.regions[0].n}`:`${spotted||'None'} of them still show${spotted===1?'s':''} spots`]];
@@ -96,9 +102,8 @@ const open=()=>{if(location.hash!=='#flares')return;const a=window.__astra3d;if(
 window.addEventListener('hashchange',open);setTimeout(open,0);
 const read=f=>fetch(f,{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()});
 Promise.all([read('data/flare/forecast.json'),read('data/flare/record.json').catch(()=>null),read('data/sdo/manifest.json').catch(()=>null)]).then(([j,r,m])=>{
-  J=j;REC=r;log=j.log;now=j.today;log.forEach(q=>{q.raw=q.noaa;q.noaa=orMore(q.noaa)});now.next.noaa=now.next.noaa.map(orMore);now.regions.forEach(q=>q.noaa=orMore(q.noaa));shots=m?m.filters:{};pick=now.regions.length?now.regions[0].n:null;kind=log[log.length-1].ours[0]>.9?1:0;all();       // when small flares are near certain, start on medium ones
+  J=j;REC=r;log=j.log;now=j.today;log.forEach(q=>{q.raw=q.noaa;q.noaa=orMore(q.noaa)});now.next.raw=now.next.noaa;now.next.noaa=now.next.raw.map(orMore);now.regions.forEach(q=>q.noaa=orMore(q.noaa));shots=m?m.filters:{};pick=now.regions.length?now.regions[0].n:null;kind=log[log.length-1].ours[0]>.9?1:0;all();       // when small flares are near certain, start on medium ones
   $('.fo-stamp').textContent='Updated '+et(j.updated,{month:'short',day:'numeric'});
-  const t=log.find(q=>q.d===now.d);window.HiveFlares={d:now.d,ours:t.ours,noaa:t.noaa,pct};                                          // for the full-screen Sun and the VR panel
   let w=0;new ResizeObserver(()=>{const n=$('.fo-chart').clientWidth;if(n&&n!==w){w=n;record();shots[look]&&marks(+new Date(shots[look].obs));group()}}).observe($('.fo-chart'));
 }).catch(()=>{box.classList.add('off');$('.fo-day').textContent='FORECAST UNAVAILABLE';$('.fo-lead').textContent='The forecast file could not be loaded.'});
 })();

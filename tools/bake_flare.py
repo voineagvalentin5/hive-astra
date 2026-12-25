@@ -2,7 +2,7 @@
 """Flare chances today (data/flare/): this site's experimental forecast beside NOAA's, and what then happened.
 
   python tools/bake_flare.py --seed FOLDER   once, by hand, after tools/flare_train.py: start the records from its archives and work out the last 30 days afterwards
-  python tools/bake_flare.py                 daily, from .github/workflows/flare-forecast.yml (needs only numpy)
+  python tools/bake_flare.py                 every hour, from .github/workflows/flare-forecast.yml (needs only numpy); it writes only when there is something new
 
 Both forecasts cover one UTC day. Ours uses only what was known when that day began, however late the job runs; NOAA's is the one it issued about two hours earlier.
 A forecast is never changed once it is written. If a feed fails or looks stale nothing is written, and the page says so."""
@@ -78,6 +78,8 @@ def main():
         if since < t < today: r['got'] = [int(happened(a, [t], c)[0]) for _, c in LEVELS]
     page = facts(told[0], R, P, told[1], told[2], official, a, glow) if told else load('forecast.json')['today']; t = int(day(page['d'])); page['next']['noaa'] = official.get(t, [None, *page['next']['noaa']])[1:]
     for q in page['regions']: q['noaa'] = q['noaa'] or P.get((t, q['n']))      # in case NOAA's own chances came later than its report
+    old = {} if seed else load('forecast.json')
+    if old.get('log') == [log[d] for d in sorted(log)] and old['today'] == page: print('Nothing new since', old['updated']); return
     rows('events.json', [[round(p, 5), round(v, 3), int(g)] for p, v, g in a[(a[:, 0] > now - KEEP) | ((a[:, 1] >= 10) & (a[:, 0] > now - 900))]]); rows('glow.json', [[d, *glow[d]] for d in sorted(glow) if d > now - KEEP])
     rows('forecast.json', [log[d] for d in sorted(log)], '{"updated":"%s","levels":["C","M","X"],"today":%s,"log":[\n' % (dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), json.dumps(page, separators=(',', ':'))), '\n]}\n'); print(log[max(log)])
 if __name__ == '__main__': main()

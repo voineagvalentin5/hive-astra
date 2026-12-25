@@ -9,6 +9,7 @@ bad = []; src = os.path.join(ROOT, 'data', 'flare'); J = json.load(open(os.path.
 # 1. a day worked out from the saved files alone gives the number that was published
 tmp = tempfile.mkdtemp(); shutil.copytree(src, tmp, dirs_exist_ok=True); B.ROOT = tmp; before = copy.deepcopy(J); last = before['log'].pop(); json.dump(before, open(os.path.join(tmp, 'forecast.json'), 'w')); B.main(); K = json.load(open(os.path.join(tmp, 'forecast.json'))); again = next(r for r in K['log'] if r['d'] == last['d'])
 ok('a daily run repeats the published chances', np.allclose(again['ours'], last['ours'], atol=.02), f"{last['ours']} {again['ours']}")
+B.main(); ok('a second run with nothing new writes nothing', json.load(open(os.path.join(tmp, 'forecast.json')))['updated'] == K['updated'])
 ok('earlier forecasts are never changed', all(a['ours'] == b['ours'] for a, b in zip(before['log'], K['log'])))
 # 2. nothing from the day itself, or later, can leak in
 model, a = json.load(open(os.path.join(src, 'model.json'))), np.array(json.load(open(os.path.join(src, 'events.json')))); glow = {int(d): (b, m) for d, b, m in json.load(open(os.path.join(src, 'glow.json')))}; R, _ = B.regions(B.feed('solar_regions.json')); t = max(d for d in R if d - 1 in R) - 3
