@@ -10,6 +10,8 @@ const when=(d,o)=>new Date(d).toLocaleString('en-US',o),day=d=>when(d+'T00:00Z',
 const later=(d,n)=>new Date(+new Date(d+'T00:00Z')+n*DAY).toISOString().slice(0,10),orMore=n=>n&&n.map((_,k)=>1-n.slice(k).reduce((q,v)=>q*(1-v),1));   // NOAA gives C, M and X apart; this makes them "or bigger", like ours
 const size=v=>{const [l,s]=v>=100?['X',100]:v>=10?['M',10]:v>=1?['C',1]:v>=.1?['B',.1]:['A',.01];return l+(v/s).toFixed(1)};
 let J,REC,log=[],now={},shots={},kind=0,pick=null,look='0171',tab='month',shown=null;
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+let clip=null,clipOn=false,clipWant=false,clipRaf=0,clipPaused=false,events=[],regionsX={},clipNear=false;
 
 // ---------- today ----------
 function flaresToday(){const f=window.HiveSignals&&window.HiveSignals.F.flares;if(!Array.isArray(f))return null;const d=now.d,o=[];f.forEach(e=>{const m=/^([ABCMX])([\d.]+)$/.exec(e.max_class||'');if(m&&String(e.max_time).startsWith(d))o.push([{A:.01,B:.1,C:1,M:10,X:100}[m[1]]*m[2],e.max_time])});return o}
@@ -34,18 +36,84 @@ function odds(){
 function tilt(t){const n=t/DAY-10957.5,g=(357.528+.9856003*n)*rad,l=280.46+.9856474*n+1.915*Math.sin(g)+.02*Math.sin(2*g),node=73.6667+1.3958333*(n+54787)/36525;return Math.asin(Math.sin((l-node)*rad)*Math.sin(7.25*rad))}   // the Sun's north pole leans toward or away from us by up to 7 degrees
 function place(q,t){const s=Math.sin(q.lat*rad)**2,turn=(14.38-1.95*s-2.17*s*s-.9856)*(t-new Date(now.d+'T00:00Z'))/DAY,lon=(q.lon+turn)*rad,lat=q.lat*rad,b=tilt(t),z=Math.sin(lat)*Math.sin(b)+Math.cos(lat)*Math.cos(b)*Math.cos(lon);return z<.02?null:[Math.cos(lat)*Math.sin(lon),Math.sin(lat)*Math.cos(b)-Math.cos(lat)*Math.sin(b)*Math.cos(lon)]}
 const RIM=.39;                                                              // the Sun's radius on the card, as a share of its width
+const hale=s=>{const m=/^([NS])(\d{1,2})([EW])(\d{1,2})$/.exec(String(s||'').trim());return m?{lat:(m[1]==='N'?1:-1)*+m[2],lon:(m[3]==='W'?1:-1)*+m[4]}:null};
+function clipTime(v,c){if(!c||!v||!v.duration)return +new Date(c&&c.from||0);const u=Math.max(0,Math.min(1,v.currentTime/v.duration));return +new Date(c.from)+u*(+new Date(c.to)-+new Date(c.from))}
+function regionAt(n,t){const q=now.regions.find(r=>r.n===n);if(q)return q;const x=regionsX[n];if(!x)return null;return {n,lat:x.lat,lon:x.lon,ours:[0,0,0]}}
+function flarePlace(e,t){if(e.loc){const h=hale(e.loc);if(h)return place(h,t)}if(e.region){const q=regionAt(e.region,t);if(q)return place(q,t)}return null}
+function clipCaption(t){
+  const day=when(t,{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'}),hm=when(t,{timeZone:'UTC',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  $('.fo-when').textContent=`${day} · ${hm} UTC`;$('.fo-when').dateTime=new Date(t).toISOString();
+}
+function flareNote(){
+  const el=$('.fo-flare-note');if(!clip){el.hidden=true;return}
+  const a=+new Date(clip.from),b=+new Date(clip.to),inWin=events.filter(e=>e.t>=a&&e.t<=b);
+  const lost=inWin.filter(e=>!e.loc&&!e.region),placed=inWin.filter(e=>e.loc||e.region);
+  let txt='';
+  if(!inWin.length)txt='No flares were reported in this footage window, so nothing lights up.';
+  else{
+    if(placed.length)txt=`${placed.length} flare${placed.length===1?'':'s'} in this footage ${placed.length===1?'has':'have'} a reported place or sunspot group, and ${placed.length===1?'lights':'light'} up at the recorded time.`;
+    if(lost.length)txt+=(txt?' ':'')+`${lost.length} flare${lost.length===1?'':'s'} in this window ${lost.length===1?'has':'have'} no reported location, so ${lost.length===1?'it is':'they are'} named here and not drawn on the Sun: ${lost.map(e=>`${e.cls} at ${et(e.t,{month:'short',day:'numeric'})}`).join(', ')}.`;
+  }
+  el.hidden=!txt;el.textContent=txt;
+}
+function paintBurst(t){
+  const host=$('.fo-burst'),W=$('.fo-disk').clientWidth||400;if(!clipOn||!clip){host.hidden=true;host.innerHTML='';return}
+  const a=+new Date(clip.from),b=+new Date(clip.to),span=Math.max(b-a,1),win=span*0.035;
+  const hit=events.filter(e=>e.t>=a&&e.t<=b&&Math.abs(e.t-t)<win&&(e.loc||e.region)).map(e=>{const xy=flarePlace(e,t);return xy&&{e,xy}}).filter(Boolean);
+  host.hidden=!hit.length;host.innerHTML=hit.map(({e,xy})=>{const x=(.5+RIM*xy[0])*W,y=(.5-RIM*xy[1])*W;return `<i style="left:${(x/W*100).toFixed(2)}%;top:${(y/W*100).toFixed(2)}%"></i><b style="left:${(x/W*100).toFixed(2)}%;top:${(y/W*100).toFixed(2)}%">${e.cls} · ${when(e.t,{timeZone:'UTC',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})} UTC</b>`}).join('');
+}
 function sun(){
-  const s=shots[look],img=$('.fo-disk img');$$('[data-look]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.look===look));
-  if(!s){img.removeAttribute('src');$('.fo-cap').textContent='The Sun photo could not be loaded.';$('.fo-marks').innerHTML='';return}
-  if(shown!==s){shown=s;const own='data/sdo/'+s.file+'?t='+encodeURIComponent(s.obs),big=s.source.replace('_512_','_1024_');img.style.transform=`scale(${(RIM/s.radius).toFixed(4)})`;img.alt=`The Sun: ${LOOK[look][0].toLowerCase()}, NASA SDO`;img.src=own;
-  const hi=new Image();hi.referrerPolicy='no-referrer';hi.onload=()=>{if(shots[look]===s)img.src=big};hi.src=big}                    // the same photo at twice the size, straight from NASA
-  const t=+new Date(s.obs);$('.fo-cap').innerHTML=`${LOOK[look][1]} <span>NASA/SDO photo, ${et(t,{month:'short',day:'numeric'})}.</span>`;marks(t);
+  const s=shots[look],img=$('.fo-disk img'),vid=$('.fo-clip');$$('[data-look]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.look===look));
+  const wantClip=look==='0171'&&clip;
+  if(!s&&!wantClip){img.removeAttribute('src');$('.fo-cap').textContent='The Sun photo could not be loaded.';$('.fo-marks').innerHTML='';stopClip();return}
+  if(s&&shown!==s){shown=s;const own='data/sdo/'+s.file+'?t='+encodeURIComponent(s.obs),big=s.source.replace('_512_','_1024_');img.style.transform=`scale(${(RIM/s.radius).toFixed(4)})`;img.alt=`The Sun: ${LOOK[look][0].toLowerCase()}, NASA SDO`;img.src=own;
+  const hi=new Image();hi.referrerPolicy='no-referrer';hi.onload=()=>{if(shots[look]===s&&!clipOn)img.src=big};hi.src=big}                    // the same photo at twice the size, straight from NASA
+  if(wantClip){armClip();const t=clipOn?clipTime(vid,clip):+new Date(clip.from);
+    $('.fo-cap').innerHTML=`${LOOK[look][1]} <span>NASA/SDO AIA 171 Å footage, ${when(clip.from,{timeZone:'UTC',month:'short',day:'numeric'})} UTC. One real day, sped up. In-between frames are smoothed. Credit: NASA/SDO and the AIA, EVE, and HMI science teams.</span>`;
+    marks(t);clipCaption(t);flareNote();paintBurst(t);return}
+  stopClip();
+  if(!s)return;
+  const t=+new Date(s.obs);$('.fo-cap').innerHTML=`${LOOK[look][1]} <span>NASA/SDO photo, ${et(t,{month:'short',day:'numeric'})}.</span>`;marks(t);$('.fo-flare-note').hidden=true;
 }
 function marks(t){
   const host=$('.fo-marks'),W=host.clientWidth||400,used=[];
   host.innerHTML=now.regions.map((q,i)=>{const xy=place(q,t);if(!xy)return'';const p=q.ours[kind],d=20+34*Math.sqrt(p),x=(.5+RIM*xy[0])*W,y=(.5-RIM*xy[1])*W,w=38,h=20;
     const at=[[0,d/2+13],[0,-d/2-13],[d/2+24,0],[-d/2-24,0]].find(([a,b])=>!used.some(u=>Math.abs(u[0]-x-a)<w&&Math.abs(u[1]-y-b)<h));if(at)used.push([x+at[0],y+at[1]]);
     return `<button type="button" class="fo-mark" data-n="${q.n}" aria-pressed="${q.n===pick}" aria-label="Sunspot group ${q.n}: ${pct(p)} chance of ${a_(KIND[kind][0])} or bigger" style="left:${(x/W*100).toFixed(2)}%;top:${(y/W*100).toFixed(2)}%"><i style="width:${d.toFixed(0)}px;height:${d.toFixed(0)}px"></i>${at?`<span style="transform:translate(-50%,-50%) translate(${at[0].toFixed(0)}px,${at[1].toFixed(0)}px)">${pct(p)}</span>`:''}</button>`}).join('');
+}
+function stopClip(){const vid=$('.fo-clip'),bar=$('.fo-clipbar');clipOn=false;if(vid){vid.pause();vid.hidden=true}if(bar)bar.hidden=true;if(clipRaf){cancelAnimationFrame(clipRaf);clipRaf=0}$('.fo-burst').hidden=true}
+function tickClip(){clipRaf=0;if(!clipOn)return;const vid=$('.fo-clip'),t=clipTime(vid,clip);marks(t);clipCaption(t);paintBurst(t);if(!vid.paused&&!document.hidden)clipRaf=requestAnimationFrame(tickClip)}
+function playClip(){const vid=$('.fo-clip');if(!clip||look!=='0171'||clipPaused||document.hidden||!clipNear)return;vid.play().then(()=>{if(!clipRaf)clipRaf=requestAnimationFrame(tickClip)}).catch(()=>{})}
+function armClip(){
+  const vid=$('.fo-clip'),img=$('.fo-disk img'),bar=$('.fo-clipbar'),btn=$('.fo-pause');
+  if(!clip)return;bar.hidden=false;btn.textContent=clipPaused||RM.matches?'Play':'Pause';btn.setAttribute('aria-pressed',clipPaused||RM.matches?'false':'true');
+  if(vid.dataset.src!==clip.src){vid.dataset.src=clip.src;vid.src=clip.src;vid.poster=clip.still||'';vid.hidden=true;vid.load()}
+  const show=()=>{if(look!=='0171'||!clip)return;vid.hidden=false;vid.style.transform=`scale(${(RIM/clip.radius).toFixed(4)})`;img.style.visibility='hidden';clipOn=true;if(RM.matches||clipPaused){vid.pause();tickClip()}else playClip()};
+  if(vid.readyState>=2)show();else{vid.onloadeddata=show;vid.oncanplay=show}
+}
+async function loadClip(){
+  const tryOne=async(base)=>{const man=await read(base+'sun.json');if(!man||!man.from||!man.to)throw 0;return {...man,src:base+'sun_0171.mp4',still:base+'sun_0171.webp'}};
+  const local=await tryOne('data/sunclip/').catch(()=>null);
+  const remote=await tryOne('https://cdn.jsdelivr.net/gh/voineagvalentin5/hive-astra@footage/data/sunclip/').catch(()=>null);
+  clip=[remote,local].filter(Boolean).sort((a,b)=>+new Date(b.to)-+new Date(a.to))[0]||null;
+  if(clip&&look==='0171'&&clipNear)sun();
+}
+function parseEvents(raw,goes){
+  const out=[],seen=new Set();
+  (Array.isArray(raw)?raw:[]).forEach(x=>{
+    if(x.type!=='XRA'&&x.type!=='FLA')return;
+    const cls=x.type==='XRA'?x.particulars1:(x.particulars1==='SF'?'Hα':x.particulars1);if(!cls)return;
+    if(x.type==='XRA'&&!/^[BCMX]/.test(cls))return;
+    const t=+new Date(String(x.max_datetime||x.begin_datetime).replace(' ','T')+'Z');if(!t)return;
+    const loc=(x.location||'').trim(),region=x.region?+x.region%10000:null,key=cls+'@'+Math.round(t/6e4);
+    if(seen.has(key)){const p=out.find(e=>e.key===key);if(p){if(!p.loc&&loc)p.loc=loc;if(!p.region&&region)p.region=region}return}
+    seen.add(key);out.push({key,cls,t,loc:loc||null,region});
+  });
+  (Array.isArray(goes)?goes:[]).forEach(x=>{
+    const cls=x.max_class;if(!cls||!/^[BCMX]/.test(cls))return;const t=+new Date(x.max_time);if(!t)return;
+    const key=cls+'@'+Math.round(t/6e4);if(seen.has(key))return;seen.add(key);out.push({key,cls,t,loc:null,region:null});
+  });
+  return out.sort((a,b)=>a.t-b.t);
 }
 const KNOT={'':'No spots left, only a magnetic patch',Alpha:'One pole: the calmest kind',Beta:'Two opposite poles: the ordinary kind','Beta-Gamma':'Mixed-up poles: more likely to flare',Delta:'Opposite poles squeezed into one spot: the most dangerous kind'};
 function group(){
@@ -89,16 +157,26 @@ function tips(find,line){
 function record(){$$('.fo-tabs [data-span]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.span===tab));$('.lg-hit').hidden=tab!=='month';$('.fo-h').textContent=tab==='month'?`${KIND[kind][0]} or bigger: the chance each day`:`${KIND[kind][0]} or bigger: do the percentages come true?`;(tab==='month'?month:long)()}
 function all(){$$('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.kind===kind));odds();sun();groups();group();record()}
 
-box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(d.kind){kind=+d.kind;all()}else if(d.look){look=d.look;sun()}else if(d.span){tab=d.span;record()}else if(d.n||d.g){pick=+(d.n||d.g);group()}});
+box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(b.classList.contains('fo-pause')){const vid=$('.fo-clip');if(vid.paused){clipPaused=false;playClip();b.textContent='Pause';b.setAttribute('aria-pressed','true')}else{vid.pause();clipPaused=true;b.textContent='Play';b.setAttribute('aria-pressed','false');tickClip()}return}if(d.kind){kind=+d.kind;all()}else if(d.look){look=d.look;sun()}else if(d.span){tab=d.span;record()}else if(d.n||d.g){pick=+(d.n||d.g);group()}});
 box.addEventListener('pointerover',e=>{const b=e.pointerType==='mouse'&&e.target.closest('.fo-mark');if(b&&+b.dataset.n!==pick){pick=+b.dataset.n;group()}});
-window.addEventListener('astra:signals',()=>J&&odds());
-const open=()=>{if(location.hash!=='#flares')return;const a=window.__astra3d;if(a&&a.imm&&a.imm.active)a.imm.exit();document.querySelector('.tab[data-tab="signals"]').click();setTimeout(()=>box.scrollIntoView({block:'start'}),300)};   // #flares opens this card from anywhere
+window.addEventListener('astra:signals',()=>{if(!J)return;odds();const g=window.HiveSignals&&window.HiveSignals.F.flares;if(g){events=parseEvents(events._raw||[],g);flareNote()}});
+const land=()=>{const nav=document.querySelector('.bc'),top=(nav?nav.getBoundingClientRect().height:52)+10;box.style.scrollMarginTop=top+'px';box.scrollIntoView({block:'start',behavior:'instant'})};
+const open=()=>{if(location.hash!=='#flares')return;const a=window.__astra3d;if(a&&a.imm&&a.imm.active)a.imm.exit();document.querySelector('.tab[data-tab="signals"]').click();if(location.hash!=='#flares')history.replaceState(null,'','#flares');let n=0;const tick=()=>{land();if(++n<16)setTimeout(tick,220)};tick();window.addEventListener('astra:signals',land,{once:true})};   // #flares opens this card from anywhere, and keeps landing while content above finishes loading
 window.addEventListener('hashchange',open);setTimeout(open,0);
 const read=f=>fetch(f,{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()});
-Promise.all([read('data/flare/forecast.json'),read('data/flare/record.json').catch(()=>null),read('data/sdo/manifest.json').catch(()=>null)]).then(([j,r,m])=>{
-  J=j;REC=r;log=j.log;now=j.today;log.forEach(q=>{q.raw=q.noaa;q.noaa=orMore(q.noaa)});now.next.noaa=now.next.noaa.map(orMore);now.regions.forEach(q=>q.noaa=orMore(q.noaa));shots=m?m.filters:{};pick=now.regions.length?now.regions[0].n:null;kind=log[log.length-1].ours[0]>.9?1:0;all();       // when small flares are near certain, start on medium ones
+const near=()=>{const r=box.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight+240};
+new IntersectionObserver(es=>{clipNear=es.some(e=>e.isIntersecting);if(clipNear){clipWant=true;if(!clip)loadClip();else if(look==='0171')sun()}else{$('.fo-clip')?.pause();if(clipRaf){cancelAnimationFrame(clipRaf);clipRaf=0}}},{rootMargin:'240px'}).observe(box);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){$('.fo-clip')?.pause();if(clipRaf){cancelAnimationFrame(clipRaf);clipRaf=0}}else if(clipOn&&!clipPaused)playClip()});
+RM.addEventListener?.('change',()=>{if(look==='0171')sun()});
+Promise.all([read('data/flare/forecast.json'),read('data/flare/record.json').catch(()=>null),read('data/sdo/manifest.json').catch(()=>null),read('https://services.swpc.noaa.gov/json/edited_events.json').catch(()=>null),read('https://services.swpc.noaa.gov/json/solar_regions.json').catch(()=>null)]).then(([j,r,m,ev,rg])=>{
+  J=j;REC=r;log=j.log;now=j.today;log.forEach(q=>{q.raw=q.noaa;q.noaa=orMore(q.noaa)});now.next.noaa=now.next.noaa.map(orMore);now.regions.forEach(q=>q.noaa=orMore(q.noaa));shots=m?m.filters:{};pick=now.regions.length?now.regions[0].n:null;kind=log[log.length-1].ours[0]>.9?1:0;
+  if(Array.isArray(rg)){const last=rg.reduce((a,x)=>x.observed_date>a?x.observed_date:a,'');rg.filter(x=>x.observed_date===last).forEach(x=>{regionsX[+x.region%10000]={lat:+x.latitude,lon:-Number(x.longitude)}})}
+  events=parseEvents(ev,window.HiveSignals&&window.HiveSignals.F.flares);events._raw=ev;
+  all();
   $('.fo-stamp').textContent='Updated '+et(j.updated,{month:'short',day:'numeric'});
   const t=log.find(q=>q.d===now.d);window.HiveFlares={d:now.d,ours:t.ours,noaa:t.noaa,pct};                                          // for the full-screen Sun and the VR panel
-  let w=0;new ResizeObserver(()=>{const n=$('.fo-chart').clientWidth;if(n&&n!==w){w=n;record();shots[look]&&marks(+new Date(shots[look].obs));group()}}).observe($('.fo-chart'));
+  window.HiveSunClip={place,clipTime,hale,flarePlace,get clip(){return clip},get events(){return events},get regions(){return now.regions},marksAt:t=>{marks(t);paintBurst(t);clipCaption(t);return [...$('.fo-marks').querySelectorAll('.fo-mark')].map(b=>({n:+b.dataset.n,left:b.style.left,top:b.style.top}))}};
+  let w=0;new ResizeObserver(()=>{const n=$('.fo-chart').clientWidth;if(n&&n!==w){w=n;record();const tt=clipOn?clipTime($('.fo-clip'),clip):shots[look]&&+new Date(shots[look].obs);if(tt)marks(tt);group()}}).observe($('.fo-chart'));
+  if(near()){clipNear=true;loadClip()}
 }).catch(()=>{box.classList.add('off');$('.fo-day').textContent='FORECAST UNAVAILABLE';$('.fo-lead').textContent='The forecast file could not be loaded.'});
 })();

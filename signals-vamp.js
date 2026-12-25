@@ -184,7 +184,8 @@ function renderHero(R){
   const hero=$('sunEarthHero');if(!hero)return;
   const kp=R.kp?R.kp.v:null;
   hero.dataset.kp=kp==null?'none':kp>=7?'high':kp>=5?'storm':kp>=4?'active':'quiet';
-  if(window.HiveHero)window.HiveHero.update({speed:R.wind?R.wind.v:null,dens:R.den?R.den.v:null,temp:R.wind?R.wind.temp:null,kp,xr:R.xr?R.xr.v:null,bz:R.bz?R.bz.v:null,bt:R.bz&&Number.isFinite(R.bz.bt)?R.bz.bt:null});
+  const hist=Array.isArray(SIG?.F?.wind)?SIG.F.wind.filter(r=>r.active!==false&&Number.isFinite(r.proton_speed)).map(r=>({t:+T(r.time_tag),v:r.proton_speed,n:r.proton_density})).filter(p=>p.t).sort((a,b)=>a.t-b.t).slice(-180):null;
+  if(window.HiveHero)window.HiveHero.update({speed:R.wind?R.wind.v:null,dens:R.den?R.den.v:null,temp:R.wind?R.wind.temp:null,kp,xr:R.xr?R.xr.v:null,bz:R.bz?R.bz.v:null,bt:R.bz&&Number.isFinite(R.bz.bt)?R.bz.bt:null,windHist:hist});
 }
 
 /* ---------- aurora-chance band ---------- */
@@ -286,7 +287,8 @@ function onSignals(){
   try{renderBand(R)}catch(e){console.error('band',e)}
   renderStrip();tick();
   // count-up for the existing big numbers
-  ['heroWind','heroKp'].forEach(i=>{const e=$(i);if(e&&e.textContent&&e.textContent!=='—')countText(e,e.textContent)});
+  if(!(window.HiveHero&&HiveHero.state.test))['heroWind','heroKp'].forEach(i=>{const e=$(i);if(e&&e.textContent&&e.textContent!=='—')countText(e,e.textContent)});
+  else if(window.HiveHero)HiveHero.update({});
   document.querySelectorAll('#statWind .stat-val b,#statKp .stat-val b,#statProton .stat-val b').forEach(e=>{if(e.textContent&&e.textContent!=='—')countText(e,e.textContent)});
 }
 function onISS(){
