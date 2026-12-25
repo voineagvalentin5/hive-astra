@@ -4,6 +4,7 @@
 // Trigger = next view (model, sky, above the Sun). Above the Sun: grip = swing the Sun to another angle, A or X = change the footage, stick Y = nearer/farther.
 // In the model and sky: A or X = time-lapse on/off, press the thumbstick = put the model back, thumbstick X = turn, thumbstick Y = model size.
 import * as THREE from 'three';
+import { size } from './storm.js';
 export function setupXR({ renderer, button, scene, skyScene, root, bodies, RAD, getMode, setMode, getDate, togglePlay, skyRoot, camera, DATA, stage, startAtSun, reduced }) {
   const view = () => (stage.on ? 'sun' : getMode()), eyeHeight = () => renderer.xr.getCamera().position.y;
   const out = { stage, supported: false, presenting: false, frames: 0, update() {}, enter: null, lastAction: '' };
@@ -21,7 +22,7 @@ export function setupXR({ renderer, button, scene, skyScene, root, bodies, RAD, 
   // in-headset panel
   const flareOdds = () => { const f = window.HiveFlares; return f && f.d === new Date().toISOString().slice(0, 10) && f.noaa ? [f.pct(f.ours[1]), f.pct(f.noaa[1])] : null; };   // from flare-odds.js
   const pc = document.createElement('canvas'); pc.width = 1024; pc.height = 360; const pctx = pc.getContext('2d'); const ptex = new THREE.CanvasTexture(pc); ptex.colorSpace = THREE.SRGBColorSpace;
-  const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.225), new THREE.MeshBasicMaterial({ map: ptex, transparent: true, depthTest: false })); panel.renderOrder = 50; panel.visible = false;
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.225), new THREE.MeshBasicMaterial({ map: ptex, transparent: true, depthTest: false })); panel.renderOrder = 50; panel.visible = false; panel.add(stage.storm.strip);
   let lastPanel = 0;
   function drawPanel(date) {
     const z = pctx; z.clearRect(0, 0, 1024, 360); z.fillStyle = 'rgba(14,16,20,0.86)'; roundRect(z, 4, 4, 1016, 352, 28); z.fill(); z.strokeStyle = 'rgba(224,165,38,0.7)'; z.lineWidth = 4; z.stroke();
@@ -29,7 +30,7 @@ export function setupXR({ renderer, button, scene, skyScene, root, bodies, RAD, 
     z.fillStyle = '#f3f0ea'; z.font = '600 40px system-ui, sans-serif'; z.fillText(stage.on ? 'Above the Sun · ' + stage.LOOKS[stage.look].name : getMode() === 'sky' ? 'Sky from here' : 'Solar system · real positions', 40, 128);
     z.fillStyle = '#c9c3b7'; z.font = '400 30px system-ui, sans-serif'; const lk = stage.LOOKS[stage.look], cl = stage.clips && stage.clips[lk.code]; z.fillText(stage.on ? lk.info : date.toUTCString().slice(0, 22) + ' UTC', 40, 182);
     z.fillStyle = '#9aa6b2'; z.font = '400 26px system-ui, sans-serif'; const sky = getMode() === 'sky';
-    if (stage.on) { z.fillText('Hold grip: swing the Sun   ·   Stick ↑↓: nearer, farther', 40, 238); z.fillText('A or X: change the view   ·   Trigger: solar system', 40, 282); z.fillText(cl ? `NASA/SDO, ${new Date(cl.from).toUTCString().slice(5, 16)}: one day, sped up and stretched to fit` : lk.live && flareOdds() ? `Chance of an M flare today: Astra ${flareOdds()[0]}, NOAA ${flareOdds()[1]}` : 'Press stick: put it back', 40, 326); ptex.needsUpdate = true; return; }
+    if (stage.on) { z.fillText('Hold grip: swing the Sun   ·   Stick ↑↓: nearer, farther', 40, 238); z.fillText('A or X: change the view   ·   Trigger: solar system', 40, 282); const st = stage.storm; z.fillText(st.group.visible ? `NASA/SDO at ${st.clock(st.minute)} UTC   ·   X-rays at class ${size(st.xray)}` : cl ? `NASA/SDO, ${new Date(cl.from).toUTCString().slice(5, 16)}: one day, sped up and stretched to fit` : lk.live && flareOdds() ? `Chance of an M flare today: Astra ${flareOdds()[0]}, NOAA ${flareOdds()[1]}` : 'Press stick: put it back', 40, 326); ptex.needsUpdate = true; return; }
     z.fillText(sky ? 'Trigger: back to the model   ·   A or X: time-lapse' : 'Hold grip: grab and move   ·   Both grips: resize', 40, 238);
     z.fillText(sky ? 'Stick ←→: turn the sky' : 'Trigger: sky view   ·   A or X: time-lapse', 40, 282); if (!sky) z.fillText('Press stick: put the model back', 40, 326);
     ptex.needsUpdate = true;
@@ -102,7 +103,7 @@ export function setupXR({ renderer, button, scene, skyScene, root, bodies, RAD, 
   out.update = (dt, date) => {
     if (!renderer.xr.isPresenting) return; out.frames++;
     if (waitSun && !--waitSun) go('sun');
-    if (stage.on) { moveSun(); stage.update(reduced()); } else if (getMode() === 'sky') ctrls.forEach(release); else moveModel();
+    if (stage.on) { moveSun(); stage.update(reduced(), renderer.xr.getCamera()); } else if (getMode() === 'sky') ctrls.forEach(release); else moveModel();
     const s = renderer.xr.getSession(); if (s) for (const src of s.inputSources) {
       const gp = src.gamepad; if (!gp || gp.axes.length < 2) continue;
       const now = [3, 4].map((i) => !!gp.buttons[i]?.pressed), old = pressed.get(src) || []; pressed.set(src, now);

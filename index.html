@@ -286,6 +286,32 @@
       </article>
     </div>
 
+    <div class="obs-grid one">
+      <article class="obs-panel" id="fireworks">
+        <header class="panel-h fo-head"><div><div class="eyebrow">REPLAY · JULY 4, 2026</div><h3>The Sun’s own fireworks</h3><p class="fo-lead">On the United States’ 250th birthday, the Sun set off <b>16 medium flares and a large one</b>. Only two days since 1996 had more flares that size.</p></div></header>
+        <div class="st-grid">
+          <div class="st-view">
+            <div class="st-sq"><img src="v4/video/sun_storm_day.webp" alt="The Sun on July 4, 2026: bronze loops of hot gas, dark coronal holes, and flares glowing white at both edges" loading="lazy"/><video muted playsinline preload="none" disablepictureinpicture tabindex="-1" aria-hidden="true"></video><div class="st-tags" aria-hidden="true"></div>
+              <button type="button" class="st-go" aria-label="Play the day"><svg viewBox="0 0 40 40" aria-hidden="true"><path class="p1" d="M15 11.5v17L29 20z"/><path class="p2" d="M13.5 12h4.6v16h-4.6zM21.9 12h4.6v16h-4.6z"/></svg></button></div>
+            <div class="st-bar"><span class="st-time">Loading…</span><span class="st-class"></span><button type="button" class="st-full" aria-label="Full screen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7.5V3h4.5M12.5 3H17v4.5M17 12.5V17h-4.5M7.5 17H3v-4.5"/></svg><span>Full screen</span></button></div>
+          </div>
+          <div class="st-side">
+            <div class="fo-top"><h4>X-rays reaching Earth that day</h4><div class="fo-pick" role="group" aria-label="Chart scale"><button type="button" data-scale="log">By class</button><button type="button" data-scale="true">True strength</button></div></div>
+            <div class="fo-chart st-chart" role="slider" tabindex="0" aria-label="Time of day" aria-valuemin="0" aria-valuemax="1439" aria-valuenow="0"><svg></svg></div>
+            <p class="st-say">Loading the replay…</p><p class="st-scale"></p>
+            <details class="fo-table"><summary>All 17 flares, and when</summary><div><table class="st-list"></table></div></details>
+            <details class="fo-table"><summary>How this was made</summary><p>NASA’s Solar Dynamics Observatory took a photo in each of two kinds of ultraviolet light about every ten minutes, 144 pairs in all. A computer fills in the motion between them, so a short flash can fall between two photos. The bronze is NASA’s color for one kind. The brightest parts of the other are laid on top in white, because that is where flares show best. Neither can be seen by eye. The chart is what the GOES-19 satellite measured, minute by minute, and the names and times are NOAA’s.</p></details>
+          </div>
+        </div>
+        <div class="st-facts">
+          <div><h4>What you are seeing</h4><p>Bronze is gas at about a million degrees, held in loops by magnetism. The whitest gas is the hottest: flares heat it to about 10 million °C. The darkest patches are coronal holes, where fast solar wind streams out.</p><p>Got a headset? In VR, go above the Sun and press A until it says Fireworks.</p></div>
+          <div><h4>What it did down here</h4><p>NOAA counts an X1 flare as a strong radio blackout: long-distance radio can drop out for about an hour on the daylight side of Earth. This one peaked at 4:41 PM Eastern, with most of the Americas in daylight.</p></div>
+          <div class="st-fore"><h4>Did the forecasts see it coming?</h4><p>Both expected a stormy day. The chance each gave of a flare this size or bigger:</p><div class="st-odds"></div><p>Astra’s numbers were worked out afterwards, by a version that had never seen 2026. One day proves little; the long record is in the card above.</p></div>
+        </div>
+        <footer class="panel-f"><span>Photos: NASA/SDO and the AIA, EVE, and HMI science teams</span><span>X-rays and flare list: NOAA</span><a href="https://sdo.gsfc.nasa.gov/data/" target="_blank" rel="noopener noreferrer">Source: NASA/SDO ↗</a></footer>
+      </article>
+    </div>
+
     <div class="obs-grid three">
       <article class="obs-panel" id="auroraPanel">
         <header class="panel-h"><div><div class="eyebrow">AURORA FORECAST · <span id="auroraHemi">NORTHERN</span> HEMISPHERE</div><h3>Where the lights are likely</h3></div></header>
@@ -396,6 +422,7 @@
 <script src="location.js" defer></script>
 <script src="observatory.js" defer></script>
 <script src="flare-odds.js" defer></script>
+<script src="storm.js" defer></script>
 <script src="magnetosphere-model.js?v=3" defer></script>
 <script src="signals-hero.js?v=3" defer></script>
 <script src="signals-vamp.js?v=3" defer></script>

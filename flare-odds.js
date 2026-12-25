@@ -98,7 +98,12 @@ function all(){$$('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',+b.dat
 box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(d.kind){kind=+d.kind;all()}else if(d.look){look=d.look;sun()}else if(d.span){tab=d.span;record()}else if(d.n||d.g){pick=+(d.n||d.g);group()}});
 box.addEventListener('pointerover',e=>{const b=e.pointerType==='mouse'&&e.target.closest('.fo-mark');if(b&&+b.dataset.n!==pick){pick=+b.dataset.n;group()}});
 window.addEventListener('astra:signals',()=>J&&odds());
-const open=()=>{if(location.hash!=='#flares')return;const a=window.__astra3d;if(a&&a.imm&&a.imm.active)a.imm.exit();document.querySelector('.tab[data-tab="signals"]').click();setTimeout(()=>box.scrollIntoView({block:'start'}),300)};   // #flares opens this card from anywhere
+// #flares opens this card from anywhere, #fireworks the replay below it (storm.js). The page grows while its feeds load, so the panel is held in place until it settles or the visitor moves.
+function open(){
+  const el=document.getElementById({'#flares':'flareOdds','#fireworks':'fireworks'}[location.hash]);if(!el)return;const a=window.__astra3d;if(a&&a.imm&&a.imm.active)a.imm.exit();document.querySelector('.tab[data-tab="signals"]').click();
+  const go=()=>el.scrollIntoView({block:'start'}),grow=new ResizeObserver(go),moves=['wheel','touchstart','pointerdown','keydown'],stop=()=>{grow.disconnect();clearTimeout(end);moves.forEach(t=>removeEventListener(t,stop,true))},end=setTimeout(stop,9000);
+  moves.forEach(t=>addEventListener(t,stop,{capture:true,passive:true}));setTimeout(()=>{go();grow.observe(document.body)},300);
+}
 window.addEventListener('hashchange',open);setTimeout(open,0);
 const read=f=>fetch(f,{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()});
 Promise.all([read('data/flare/forecast.json'),read('data/flare/record.json').catch(()=>null),read('data/sdo/manifest.json').catch(()=>null)]).then(([j,r,m])=>{

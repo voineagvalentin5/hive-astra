@@ -1,14 +1,16 @@
 // Hive Astra v4 · "Above the Sun" (VR only): you stand on a small glass deck and look down on a huge Sun that hangs in front of and below you.
-// The surface is a day of real NASA/SDO footage, sped up (built by tools/bake_sunvideo.py), or a surface made from a 3D simulation of layered convection (tools/bake_convection.py).
+// The surface is a day of real NASA/SDO footage, sped up (built by tools/bake_sunvideo.py; one of them a day with 17 strong flares, each named as it goes off, see storm.js), or a surface made from a 3D simulation of layered convection (tools/bake_convection.py).
 // From this close you can see only the near cap of a ball, so the photographed half is stretched to fill that cap: its edge lands on the edge you see,
 // and the flames photographed off the edge stand up along it. It is footage on a model, not a simulation of the Sun.
 import * as THREE from 'three';
 import { createLiveSun } from './livesun.js';
+import { createStorm } from './storm.js';
 const TILE = 512, PAD = 16;   // as in tools/bake_convection.py
 const R = 12, SEE = Math.PI / 180;                       // metres; big enough to feel huge, near enough for depth
 const LOOKS = [
   { code: '0304', name: 'Fire · 304 Å', info: 'Real NASA footage. Helium gas near 50,000 °C.', glow: [0.85, 0.13, 0.02] },
   { code: '0171', name: 'Loops · 171 Å', info: 'Real NASA footage. Magnetic loops near 600,000 °C.', glow: [0.75, 0.47, 0.06] },
+  { code: 'storm', rate: 0.5, grain: 0.3, name: 'Fireworks · 4 July 2026', info: 'Real NASA footage: 16 medium flares and a large one.', glow: [0.80, 0.40, 0.12] },
   { code: '', name: 'Boiling layers', info: 'Simulated: hot gas rises, spreads and sinks.', glow: [0.95, 0.36, 0.07] },
   { code: '', live: true, name: 'Living Sun', info: 'Simulated surface, calculated magnetic field.', glow: [0.95, 0.36, 0.07] },
   { code: '0171', map: true, name: 'Magnetic map', info: 'Real footage; field lines worked out from a NASA map.', glow: [0.75, 0.47, 0.06] },
@@ -18,13 +20,13 @@ export function createSunStage({ base, celestial, home }) {
   const out = { on: false, scene, look: 0, pitch: 38 * SEE, az: 0, far: 1.62, eye: 1.6, clips: null, LOOKS, footage: () => ready() };
   const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); blank.needsUpdate = true;
   const grey = new THREE.DataTexture(new Uint8Array([165, 165, 165, 255]), 1, 1); grey.needsUpdate = true;
-  const uni = { uTex: { value: blank }, uRad: { value: 0.427 }, uCap: { value: 1 }, uConv: { value: null }, uOn: { value: 0 }, uGlow: { value: new THREE.Color() } };
+  const uni = { uTex: { value: blank }, uRad: { value: 0.427 }, uCap: { value: 1 }, uConv: { value: null }, uOn: { value: 0 }, uGrain: { value: 1 }, uGlow: { value: new THREE.Color() } };
   const ballVS = `varying vec3 vP; varying vec3 vE; void main(){ vP = position; vec3 c = modelMatrix[3].xyz; mat3 m = mat3(modelMatrix); vE = (cameraPosition - c) * m / dot(m[0], m[0]) - position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
   // Convection tiles (tools/bake_convection.py): the same 3D simulation near its top (layer 0) and half-way down (layer 1), repeating without a seam.
   const cellsGLSL = `float cells(vec2 p, float layer){ p = fract(p) * ${TILE}.0 + ${PAD}.0; return texture2D(uConv, vec2((p.x + layer * ${TILE + 2 * PAD}.0) / ${2 * (TILE + 2 * PAD)}.0, p.y / ${TILE + 2 * PAD}.0)).r; }`;
   const surface = new THREE.ShaderMaterial({ uniforms: uni, toneMapped: false,
     vertexShader: ballVS,
-    fragmentShader: `uniform sampler2D uTex, uConv; uniform float uRad, uCap, uOn; uniform vec3 uGlow; varying vec3 vP; varying vec3 vE;
+    fragmentShader: `uniform sampler2D uTex, uConv; uniform float uRad, uCap, uOn, uGrain; uniform vec3 uGlow; varying vec3 vP; varying vec3 vE;
       ${cellsGLSL}
       const mat2 T1 = mat2(0.788, 0.616, -0.616, 0.788);
       void main(){
@@ -37,7 +39,7 @@ export function createSunStage({ base, celestial, home }) {
         vec3 c;
         if (uOn > 0.5) {
           float r = sin(min(a / uCap, 1.0) * 1.5707963) * 0.997; c = texture2D(uTex, 0.5 + dir * r * uRad).rgb; float l = max(c.r, max(c.g, c.b));
-          c *= 0.72 + 0.42 * top; c += uGlow * l * l * l * 0.35;                                                    // simulated grain, finer than the camera could see
+          c *= mix(1.0, 0.72 + 0.42 * top, uGrain); c += uGlow * l * l * l * 0.35;                                                    // simulated grain, finer than the camera could see
         } else {
           float t = clamp((0.2 + 0.8 * top) * (0.66 + 0.42 * wide) * (0.84 + 0.3 * wide2), 0.0, 1.0);
           c = mix(vec3(0.42, 0.05, 0.0), vec3(0.92, 0.30, 0.02), smoothstep(0.05, 0.45, t)); c = mix(c, vec3(1.0, 0.62, 0.15), smoothstep(0.36, 0.68, t)); c = mix(c, vec3(1.0, 0.90, 0.58), smoothstep(0.64, 0.95, t));
@@ -59,6 +61,7 @@ export function createSunStage({ base, celestial, home }) {
         c += uGlow * (0.34 * exp(-h * 16.0) + 0.13 * exp(-h * 5.0)) * (1.0 - smoothstep(0.45, ${H.toFixed(2)}, h)); gl_FragColor = vec4(c, 1.0); }` }));
   skirt.scale.setScalar(R); skirt.frustumCulled = false; skirt.renderOrder = 2; sun.add(skirt);
   const live = createLiveSun({ base, uni, R, TILE, PAD, vertexShader: ballVS }); sun.add(live.group);
+  const storm = createStorm({ base, R }); sun.add(storm.group);
   // the deck: a glass hexagon under your feet
   const deck = new THREE.Group(); scene.add(deck);
   deck.add(new THREE.Mesh(new THREE.CircleGeometry(0.62, 6), new THREE.MeshBasicMaterial({ color: 0x2a1a0c, transparent: true, opacity: 0.55, side: THREE.DoubleSide })), new THREE.Mesh(new THREE.RingGeometry(0.6, 0.625, 6), new THREE.MeshBasicMaterial({ color: 0xe0a526, side: THREE.DoubleSide })));
@@ -76,18 +79,18 @@ export function createSunStage({ base, celestial, home }) {
   }
   const ready = () => { const l = LOOKS[out.look], c = l.code && vids[l.code]; return (l.code ? !!c && c.v.readyState >= 2 && !c.v.paused : true) && !!conv && conv.v.readyState >= 2 && !conv.v.paused; };
   function apply() {
-    const l = LOOKS[out.look]; uni.uGlow.value.setRGB(...l.glow, THREE.LinearSRGBColorSpace); uni.uOn.value = l.code ? 1 : 0; ball.material = l.live ? live.surface : surface; live.show(!!l.live, !!l.map); skirt.visible = !l.live;
+    const l = LOOKS[out.look]; uni.uGlow.value.setRGB(...l.glow, THREE.LinearSRGBColorSpace); uni.uOn.value = l.code ? 1 : 0; uni.uGrain.value = l.grain ?? 1; ball.material = l.live ? live.surface : surface; live.show(!!l.live, !!l.map); skirt.visible = !l.live;
     for (const k in vids) if (k !== l.code) vids[k].v.pause();
-    if (l.code) { const c = clip(l.code); const m = out.clips && out.clips[l.code]; if (m) uni.uRad.value = m.radius; run(c.v); }
+    if (l.code) { const c = clip(l.code); const m = out.clips && out.clips[l.code]; if (m) uni.uRad.value = m.radius; c.v.playbackRate = l.rate || 1; if (l.code === 'storm') storm.load(); run(c.v); }
     run(conv.v);
   }
   out.next = () => { out.look = (out.look + 1) % LOOKS.length; apply(); };
   out.preload = () => { if (!conv) { conv = movie('convection'); conv.fine = new THREE.VideoTexture(conv.v); conv.fine.colorSpace = THREE.NoColorSpace; conv.fine.generateMipmaps = true; conv.fine.minFilter = THREE.LinearMipmapLinearFilter; } clip('0304'); live.load(); if (!out.clips) fetch(`${base}video/sun.json`).then((r) => r.json()).then((j) => { out.clips = j.clips; if (out.on) apply(); }).catch(() => {}); };
   out.reset = () => { out.pitch = 38 * SEE; out.az = 0; out.far = 1.62; };
   out.enter = (eye) => { out.on = true; out.eye = THREE.MathUtils.clamp(eye || 1.6, 0.8, 2.1); out.reset(); scene.add(celestial); out.preload(); apply(); };
-  out.leave = () => { if (!out.on) return; out.on = false; home.add(celestial); for (const k in vids) vids[k].v.pause(); conv.v.pause(); };
+  out.leave = () => { if (!out.on) return; out.on = false; home.add(celestial); storm.update(null); for (const k in vids) vids[k].v.pause(); conv.v.pause(); };
   const eye = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(), right = new THREE.Vector3(), m = new THREE.Matrix4();
-  out.update = (still) => {
+  out.update = (still, viewer) => {
     out.pitch = THREE.MathUtils.clamp(out.pitch, 5 * SEE, 85 * SEE); out.far = THREE.MathUtils.clamp(out.far, 1.25, 5);
     eye.set(0, out.eye, 0); dir.set(Math.sin(out.az) * Math.cos(out.pitch), -Math.sin(out.pitch), -Math.cos(out.az) * Math.cos(out.pitch));
     sun.position.copy(eye).addScaledVector(dir, R * out.far); right.set(Math.cos(out.az), 0, Math.sin(out.az)); dir.negate(); up.crossVectors(dir, right); sun.quaternion.setFromRotationMatrix(m.makeBasis(right, up, dir));
@@ -95,6 +98,7 @@ export function createSunStage({ base, celestial, home }) {
     if (still && !conv.v.paused && conv.v.readyState >= 2) conv.v.pause(); uni.uConv.value = shown(conv) ? conv.t : grey; live.u.uFine.value = shown(conv) ? conv.fine : grey;
     const l = LOOKS[out.look]; if (l.live || l.map) live.update(still); if (l.code) { const c = clip(l.code); if (still && !c.v.paused && c.v.readyState >= 2) c.v.pause(); uni.uTex.value = shown(c) ? c.t : (c.still.image ? c.still : blank);
       if (l.map) { const x = (c.v.currentTime + 1) / ((c.v.duration || 13) + 1); live.u.uSpin.value = (x - 0.5) * 13.2 * SEE; } }                     // the Sun turns 13.2 degrees in the day of footage; the map is from its noon
+    storm.update(l.code === 'storm' ? vids.storm.v : null, uni.uCap.value, viewer);
   };
-  out.live = live; return out;
+  out.live = live; out.storm = storm; out.film = () => { const c = vids[LOOKS[out.look].code]; return c ? c.v : null; }; return out;
 }
