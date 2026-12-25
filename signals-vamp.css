@@ -48,6 +48,9 @@
 #sunEarthHero .hero-steps button[aria-pressed=true]{background:rgba(242,169,0,.16);border-color:var(--honey);color:var(--g3)}
 #sunEarthHero .hero-step-text{margin:0;font-size:13px;line-height:1.5;color:#e4dfd4;min-height:39px;display:flex;align-items:center}
 #sunEarthHero .hero-caption{position:relative;left:auto;right:auto;bottom:auto;padding:8px 18px 12px;text-align:left;border-top:1px solid var(--ln2);background:rgba(8,8,10,.6)}
+#sunEarthHero .hero-wind-note{margin:0;padding:8px 18px 0;font-size:13px;line-height:1.5;color:#e4dfd4}
+#sunEarthHero .hero-wind-note b{color:var(--honey)}
+#sunEarthHero[data-windtest] .hero-wind-note:before{content:"TEST VALUES · ";color:var(--honey);font-weight:800;letter-spacing:.06em}
 /* gauge board */
 .gauge-board{margin-bottom:18px}
 .gb-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:12px}
@@ -122,6 +125,7 @@
  #sunEarthHero .hero-callout strong{font-size:17px}
  #sunEarthHero .c-kp,#sunEarthHero .c-mp{grid-column:auto}
  #sunEarthHero .hero-caption{font-size:12px;padding:8px 12px 12px;border-top:0;background:none}
+ #sunEarthHero .hero-wind-note{padding:8px 12px 0;font-size:12.5px}
  #sunEarthHero .hero-tag{font-size:12px}#sunEarthHero .sun-tag{left:8px;bottom:8px}#sunEarthHero .earth-tag{right:8px;left:auto;bottom:auto;top:8px}
  .mc-strip{grid-template-columns:1fr 1fr}.mc-live{grid-column:1/-1;padding:10px 14px;border-right:0;border-bottom:1px solid var(--ln2)}
  .mc-cell{border-bottom:1px solid var(--ln2);padding:9px 12px}.mc-cell:nth-of-type(even){border-right:0}

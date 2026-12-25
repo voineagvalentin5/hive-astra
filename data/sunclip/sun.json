@@ -1,0 +1,12 @@
+{
+ "source": "NASA/SDO and the AIA, EVE, and HMI science teams",
+ "code": "0171",
+ "from": "2026-12-24T00:06:46Z",
+ "to": "2026-12-24T23:56:34Z",
+ "stills": 134,
+ "radius": 0.3905,
+ "width": 512,
+ "bytes": 230880,
+ "smoothed": true,
+ "note": "One real day of AIA 171 Å stills, sped up. In-between frames are smoothed so the loop looks continuous."
+}
