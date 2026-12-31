@@ -254,5 +254,5 @@ const om=$('orbitMap');const mq=matchMedia('(max-width:730px)');const frame=()=>
 window.addEventListener('astra:observer',()=>{try{rAurora()}catch(e){}});
 // deep links: #signals / #missions / #learn open those tabs (#learn/<lesson> is handled by lessons.js)
 const openHash=()=>{const h=location.hash.replace('#','');const b=document.querySelector(`.tab[data-tab="${h}"]`);if(b)b.click()};window.addEventListener('hashchange',openHash);setTimeout(openHash,0);
-document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{const t=b.dataset.tab,H=['signals','missions','learn'];if(t==='learn'&&location.hash.startsWith('#learn/'))return;if(H.includes(t)&&location.hash!=='#'+t)history.replaceState(null,'','#'+t);else if(!H.includes(t)&&location.hash)history.replaceState(null,'',location.pathname)}));
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{const t=b.dataset.tab,H=['signals','missions','learn'];if(t==='learn'&&location.hash.startsWith('#learn/'))return;if(t==='signals'&&location.hash==='#flares')return;if(H.includes(t)&&location.hash!=='#'+t)history.replaceState(null,'','#'+t);else if(!H.includes(t)&&location.hash)history.replaceState(null,'',location.pathname)}));
 })();

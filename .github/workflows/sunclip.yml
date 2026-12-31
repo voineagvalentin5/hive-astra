@@ -1,0 +1,31 @@
+# Daily phone-sized Sun clip for Flare chances. Publishes to the footage branch only,
+# so main does not grow by a video commit every day. Runs once this file is on main.
+name: Refresh Sun clip
+on:
+  schedule:
+    - cron: "20 1 * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  bake:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python3 tools/bake_sunclip.py --out /tmp/sunclip
+      - name: Publish clip to footage branch
+        run: |
+          git config user.name "hive-astra-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git fetch origin footage || true
+          git checkout --orphan footage-publish
+          git rm -rf . >/dev/null
+          mkdir -p data/sunclip
+          cp /tmp/sunclip/sun_0171.mp4 /tmp/sunclip/sun_0171.webp /tmp/sunclip/sun.json data/sunclip/
+          git add -f data/sunclip
+          git commit -m "Sun clip: $(python3 -c "import json; print(json.load(open('data/sunclip/sun.json'))['from'][:10])")"
+          git push -f origin HEAD:footage
