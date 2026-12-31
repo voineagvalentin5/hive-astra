@@ -155,6 +155,16 @@ async def main():
         ok('#flares lands on the flare card on a phone', 40 < land['top'] < 220, f"card top {land['top']:.0f}")
         ok('on a phone the Sun comes before the forecast bars', land['sunTop'] < land['nowTop'] - 8, f"sun {land['sunTop']:.0f} now {land['nowTop']:.0f}")
         ok('phone layout has no horizontal overflow', not land['overflow'])
+        await pg.wait_for_selector('.fo-mark span', timeout=20000)
+        labels = await pg.evaluate('''() => {
+          const disk = document.querySelector('.fo-disk').getBoundingClientRect();
+          return [...document.querySelectorAll('.fo-mark span')].map(el => {
+            const r = el.getBoundingClientRect();
+            return {text: el.textContent, left: r.left - disk.left, right: disk.right - r.right, top: r.top - disk.top, bottom: disk.bottom - r.bottom};
+          });
+        }''')
+        clipped = [q for q in labels if q['left'] < -0.5 or q['right'] < -0.5 or q['top'] < -0.5 or q['bottom'] < -0.5]
+        ok('percent labels stay inside the Sun disk on a phone', labels and not clipped, json.dumps({'n': len(labels), 'clipped': clipped}))
         await c.close()
 
         # reduced motion: no autoplay, still frame
@@ -171,9 +181,9 @@ async def main():
         await asyncio.sleep(0.8)
         wind = await pg.evaluate('''() => {
           const cv = document.getElementById('heroCanvas');
-          return {w: cv.width, note: document.getElementById('heroWindNote')?.textContent || ''};
+          return {w: cv.width, note: document.getElementById('heroWindNote')?.textContent || '', live: !!(window.HiveHero && HiveHero.model)};
         }''')
-        ok('reduced motion still draws the wind scene', wind['w'] > 0, wind['note'][:80])
+        ok('reduced motion still draws the wind scene', wind['w'] > 0 and wind['live'], wind['note'][:80])
         await c.close()
 
         # missing feeds: typical shape, labeled not live

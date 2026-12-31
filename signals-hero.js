@@ -168,7 +168,7 @@ function drawField(t){
     let a=l.closed?(l.side>0?(mob?.2:.32):(mob?.2:.3)):(mob?.14:.2);const boost=(l.closed?0:hl(4)*.25)+(l.side<0?hl(4)*.15:0);
     if(southward()&&l.closed&&l.side>0)a*=.04;
     if(southward())a*=.72;
-    ctx.lineWidth=l.closed?(mob?1.05:1.25):1;ctx.strokeStyle=A(165,210,255,a+boost);ctx.stroke(l.p)}
+    ctx.lineWidth=l.closed?1.25:1;ctx.strokeStyle=A(165,210,255,a+boost);ctx.stroke(l.p)}
 }
 function drawBelts(t){
   const b=.75+.25*hl(5)+(RM.matches?0:.08*Math.sin(t*.0012));
