@@ -37,7 +37,7 @@ export function createOrrerySun({ base, radius, reduced, panelVisible }) {
       const mat2 T1 = mat2(0.788, 0.616, -0.616, 0.788);
       void main(){
         vec3 n = normalize(vN); float fe = dot(n, uEarth);
-        if (uOn < 0.5 || uMix < 0.01 || fe < 0.02) discard;
+        if (uOn < 0.5 || uMix < 0.01 || fe < 0.004) discard;
         float a = acos(clamp(fe, -1.0, 1.0));
         vec2 dir = vec2(dot(n, uRt), dot(n, uUp)); float dl = length(dir); dir = dl > 1e-5 ? dir / dl : vec2(0.0);
         float r = sin(min(a / uCap, 1.0) * 1.5707963) * 0.997;
@@ -45,7 +45,7 @@ export function createOrrerySun({ base, radius, reduced, panelVisible }) {
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
         vec3 c = texture2D(uTex, uv).rgb; float l = max(c.r, max(c.g, c.b));
         c += uGlow * l * l * l * 0.35;
-        float edge = smoothstep(0.02, 0.16, fe);
+        float edge = smoothstep(0.0, 0.018, fe);
         gl_FragColor = vec4(c, uMix * edge);
       }`,
   });
@@ -54,14 +54,14 @@ export function createOrrerySun({ base, radius, reduced, panelVisible }) {
 
   // Limb corona: AIA off-limb loops near the photo, then helmet streamers and polar plumes that fade with a long power-law falloff.
   const N = 288, M = 36, H = 2.55, pos = [], idx = [];
-  for (let j = 0; j <= M; j++) for (let i = 0; i <= N; i++) pos.push(i / N * Math.PI * 2, -0.02 + (H + 0.02) * Math.pow(j / M, 1.35), 0);
+  for (let j = 0; j <= M; j++) for (let i = 0; i <= N; i++) pos.push(i / N * Math.PI * 2, -0.022 + (H + 0.022) * Math.pow(j / M, 1.35), 0);
   for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) { const k = j * (N + 1) + i; idx.push(k, k + 1, k + N + 1, k + 1, k + N + 2, k + N + 1); }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setIndex(idx);
   const NOISE = `float h3(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
     float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
     float angDiff(float a, float b){ float d = a - b; return atan(sin(d), cos(d)); }`;
   const skirt = new THREE.Mesh(sg, new THREE.ShaderMaterial({
-    uniforms: uni, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false,
+    uniforms: uni, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending, toneMapped: false,
     vertexShader: `uniform float uCap; varying float vH; varying vec2 vD; void main(){ vH = position.y; vD = vec2(cos(position.x), sin(position.x)); vec3 p = (1.0 + vH) * vec3(vD * sin(uCap), cos(uCap)); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
     fragmentShader: `uniform sampler2D uTex; uniform float uRad, uOn, uMix, uTime, uCalm; uniform vec3 uGlow; varying float vH; varying vec2 vD; ${NOISE}
       void main(){
@@ -97,19 +97,28 @@ export function createOrrerySun({ base, radius, reduced, panelVisible }) {
         float pole = smoothstep(0.52, 0.9, lat);
         float plumeHair = 0.35 + 0.65 * vn(vec3(aang * 16.0, h * 0.85 - t * 0.012, 2.6));
         float plumes = pole * plumeHair * exp(-h * 0.78) * (0.45 + 0.55 * haze);
-        float diffuse = 0.07 * pow(rad, -2.55) * (0.82 + 0.18 * haze);
-        float inner = 0.1 * exp(-h * 7.2) * (0.55 + 0.45 * limbL);
-        float body = helmets * 2.15 * pow(rad, -0.92) + plumes * 0.85 + diffuse + inner;
+        float diffuse = 0.038 * pow(rad, -2.45) * (0.80 + 0.20 * haze);
+        float rim = 1.15 * exp(-h * 16.0) * (0.55 + 0.45 * limbL);
+        float body = helmets * 2.55 * pow(rad, -0.78) + plumes * 1.05 + diffuse + rim;
         float photo = uvFade * smoothstep(0.006, 0.045, filmL) * (1.0 - smoothstep(margin * 0.12, margin * 1.35, h));
         float edge = 1.0 - smoothstep(${(H * 0.84).toFixed(2)}, ${(H * 0.998).toFixed(2)}, h);
-        vec3 gold = mix(vec3(1.0, 0.82, 0.40), vec3(0.80, 0.58, 0.28), smoothstep(0.1, 1.8, h));
-        vec3 drawn = gold * body * (0.7 + 0.45 * limbL);
-        vec3 c = mix(drawn, film * 1.35 + drawn * 0.32, photo);
-        c *= edge;
-        c += (h3(vec3(gl_FragCoord.xy, 1.0)) - 0.5) * 0.0035 * edge;
-        float lum = max(c.r, max(c.g, c.b));
-        float a = uMix * smoothstep(0.0, 0.01, lum);
-        if (a < 0.0025) discard;
+        // Match the AIA 171 disk: deep gold, G/R near 0.66, almost no blue.
+        // Brightness rides in alpha so the corona fades into space and never bleaches toward white.
+        vec3 limbHue = limb / max(limbL, 0.001);
+        limbHue = mix(vec3(1.0, 0.66, 0.02), limbHue, smoothstep(0.04, 0.18, limbL));
+        limbHue.g = clamp(limbHue.g, 0.60, 0.70);
+        limbHue.b = min(limbHue.b, 0.03);
+        vec3 amber = vec3(limbHue.r, limbHue.g * 0.90, limbHue.b);
+        vec3 gold = mix(limbHue, amber, smoothstep(0.08, 1.85, h));
+        vec3 hue = gold;
+        float drawn = body * (0.74 + 0.30 * limbL);
+        float strength = drawn + photo * filmL * 0.78;
+        strength *= edge * smoothstep(-0.02, 0.0, vH);
+        float a = uMix * clamp(1.0 - exp(-strength * 1.25), 0.0, 0.88);
+        if (a < 0.010) discard;
+        float fade = mix(0.98, 0.48, smoothstep(0.06, 1.95, h));
+        vec3 c = hue * fade;
+        c += (h3(vec3(gl_FragCoord.xy, 1.0)) - 0.5) * 0.004 * a;
         gl_FragColor = vec4(max(c, 0.0), a);
       }`,
   }));
