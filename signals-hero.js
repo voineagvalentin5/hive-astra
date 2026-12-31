@@ -235,33 +235,38 @@ function shieldHalf(x){
   return MD.hMP[xi]||0;
 }
 function flowPoint(u, seed, o){
-  const x0=Math.max(-8,sun.x+sun.r*.18), x1=W+56, x=lerp(x0,x1,u);
-  // Plasma leaves the Sun in a spreading fan. Each wisp keeps its own uneven path.
-  const spread=(.16+.84*Math.pow(u,.7))*H*(mob?.54:.46);
-  const drift=RM.matches?0:T*.00016;
-  const wob=Math.sin(seed*11.1+u*2.8+drift)*H*.24+Math.sin(seed*3.7+u*1.35+drift*1.6)*H*.16+Math.sin(seed*19.4+u*4.4+drift*.7)*H*.09;
-  let y=E0.y+(seed*2-1)*spread+wob*(.55+.45*u);
+  // Every filament leaves the Sun and travels toward Earth. x only increases.
+  const x0=sun.x+sun.r*.72, x1=W+36, x=lerp(x0,x1,u);
+  const fan=(seed*2-1);
+  const spread=lerp(sun.r*.28, H*(mob?.58:.52), Math.pow(u,.62));
+  const drift=RM.matches?0:T*.00013;
+  // Uneven drift, scaled to the local fan so neighboring filaments do not cross.
+  const wob=(Math.sin(seed*9.7+u*2.4+drift)+Math.sin(seed*4.1+u*1.3+drift*1.3)*.7)*spread*.16;
+  let y=E0.y+fan*spread+wob;
   o.sheath=false;o.defl=0;o.slow=1;
   if(MD){
     const nose=MD.bsNoseS[0]+(Ex-E0.x);
     const mp=shieldHalf(x);
-    // Slow and thicken in the sheath, then slide around the magnetopause. Each lane keeps its own clearance.
-    const sheath=smoothstep(nose-Rp*3.4, nose+Rp*.4, x);
-    const flank=smoothstep(nose-Rp*.6, Ex+Rp*1.6, x);
-    if(sheath>.01){
-      const side=y>=Ey?1:-1;
-      let gap=Math.abs(y-Ey);
-      const room=Math.max(mp, Rp*1.05)+Rp*(.42+1.15*Math.abs(seed-.5));
+    const sheath=smoothstep(nose-Rp*2.6, nose+Rp*.8, x);
+    if(sheath>.01 && mp>0){
+      const side=fan>=0?1:-1;
+      // Stay outside the magnetopause, with each filament keeping its own clearance, then run down the tail.
+      // Each filament keeps its own distance outside the shield, so they do not stack into one rail.
+      const room=mp+Rp*(.35+1.15*Math.abs(fan))+H*.02;
+      const gap=Math.abs(y-Ey);
       if(gap<room){
-        // Ease outward. Each wisp keeps its own clearance, so the turn does not collapse into two rails.
-        const push=.46*Math.max(sheath*.4, flank)*Math.pow(1-gap/room, 1.35);
-        const ny=Ey+side*lerp(gap, room, push);
-        o.defl=Math.abs(ny-y); y=ny; gap=Math.abs(y-Ey);
-        o.sheath=push>.05;
-        o.slow=1-.32*push;
-      }else if(flank>.05){
-        y=Ey+side*(gap+flank*Rp*.12*Math.sin(seed*8+u*3));
+        const ny=Ey+side*lerp(gap, room, smoothstep(0,1,sheath));
+        o.defl=Math.abs(ny-y); y=ny;
+        o.sheath=true;
+        o.slow=1-.22*sheath;
       }
+    }
+    // Never draw a filament through Earth's disk.
+    const dx=x-Ex, dy=y-Ey, dist=Math.hypot(dx,dy);
+    if(dist<Rp*1.18){
+      const side=fan>=0?1:-1;
+      y=Ey+side*Math.sqrt(Math.max(0,(Rp*1.18)*(Rp*1.18)-dx*dx));
+      o.sheath=true;
     }
   }
   o.x=x;o.y=y;return o;
@@ -309,11 +314,10 @@ function laneSeed(i,n){
   return cl(u+Math.sin(i*2.73)*.16+Math.sin(i*1.17+1.4)*.09,.05,.95);
 }
 function sampleLane(seed, steps, o){
-  const pts=[], driftT=RM.matches?0:T*.00012;
+  const pts=[];
   for(let s=0;s<=steps;s++){
     const u=s/steps;
-    const lane=cl(seed+Math.sin(seed*9.4+u*2.2+driftT)*.11+Math.sin(seed*3.3+u*1.1+driftT*1.4)*.07,.02,.98);
-    flowPoint(u, lane, o);
+    flowPoint(u, seed, o);
     pts.push({x:o.x,y:o.y,sheath:!!o.sheath,slow:o.slow||1,u});
   }
   return pts;
@@ -346,67 +350,48 @@ function drawWind(dt){
   const fast0=cl((baseSp-280)/520,0,1), thick0=cl(dens0/12,.32,1.55);
   const o={}, base=live?1:.62;
   // Fast and dense wind is drawn fuller, then held back so filaments stay separate and never wash to white.
-  const load=1+Math.max(0,thick0-.9)*.45+Math.max(0,fast0-.6)*.18;
-  const phone=mob?1.35:1.15;
+  const load=1+Math.max(0,thick0-.85)*.55+Math.max(0,fast0-.55)*.22;
   const focus=exampleOn||step===3;
   gustLift=false;
-  sizeWindBuf();
-  const g=windTmpCtx;
-  g.setTransform(1,0,0,1,0,0);
-  g.clearRect(0,0,windTmp.width,windTmp.height);
-  g.globalCompositeOperation='source-over';
-  g.globalAlpha=1;
   const clock=RM.matches?0:T/1000;
-  // Soft overlapping wisps follow each curved path. Brightness travels with the flow, so the stream reads as plasma rather than a rail.
-  const streams=Math.round((mob?16:18)*(.96+.16*Math.min(thick0,1.4)));
-  const steps=mob?30:38;
-  for(let i=0;i<streams;i++){
+  // Many fine filaments, drawn back to front so nearer strands sit over farther ones.
+  const streams=Math.round((mob?34:48)*(.92+.2*Math.min(thick0,1.35)));
+  const steps=mob?36:46;
+  const order=[];
+  for(let i=0;i<streams;i++)order.push(i);
+  order.sort((a,b)=>((a*5)%7)-((b*5)%7));
+  ctx.save();
+  ctx.globalCompositeOperation='lighter';
+  ctx.lineCap='round';
+  ctx.lineJoin='round';
+  const cap=fast0>.72&&thick0>1.15?.62:.84;
+  for(const i of order){
     const seed=laneSeed(i, streams);
     const pts=sampleLane(seed, steps, o);
-    const depth=.5+.5*((i*5)%7)/6;
-    const pace=(.05+.13*fast0)*(.62+.55*((i*5)%4)/3);
-    const travel=RM.matches?(i*.31):(clock*pace+i*.37);
-    const stride=2;
-    for(let s=0;s<pts.length-1;s+=stride){
-      const p=pts[s], q=pts[Math.min(pts.length-1,s+stride)];
+    const depth=.42+.58*((i*5)%7)/6;
+    const pace=(.045+.12*fast0)*(.7+.4*((i*3)%5)/4);
+    const travel=RM.matches?(i*.23):(clock*pace+i*.19);
+    for(let s=0;s<pts.length-1;s++){
+      const p=pts[s], q=pts[s+1];
+      if(q.x<=p.x)continue; // flow stays Sun to Earth
       const u=(p.u+q.u)*.5;
       const loc=gustAt((p.x+q.x)*.5, baseSp, dens0);
       const f=cl((loc.sp-280)/520,0,1), th=cl(loc.dens/12,.28,1.55);
       const gust=cl((loc.kS+loc.kD)/2,.78,1.28);
-      const fade=Math.min(1,u*3.2)*Math.min(1,(1.06-u)*2.1);
-      // Keep the dim part of the stream visible, and shift each lane's crest so the bright spots do not line up as bars.
-      const wave=.58+.42*Math.pow(.5+.5*Math.sin((u-travel)*Math.PI*2*(1.7+seed*1.4)+seed*6),1.15);
-      const sheath=(p.sheath||q.sheath)?1.14:1;
-      const ang=Math.atan2(q.y-p.y,q.x-p.x);
-      const span=Math.hypot(q.x-p.x,q.y-p.y);
-      const len=Math.max(span*1.7,(mob?26:30)*(.9+.5*f))*sheath;
-      const wid=(mob?18:19)*(.85+.5*th)*sheath*(.86+.22*depth)*(.94+.16*wave);
-      const a=base*phone*depth*(mob?.36:.3)*(.62+.38*wave)*(.68+.32*f)*(.7+.3*th)*gust*fade/load*(exampleOn?.34:focus?.62:1);
-      const nx=-Math.sin(ang), ny=Math.cos(ang);
-      const drift=RM.matches?0:clock*.28;
-      const side=Math.sin(seed*13+u*5+drift)*(mob?2.2:3.1);
-      const x=(p.x+q.x)*.5+nx*side, y=(p.y+q.y)*.5+ny*side;
-      paintBlob(g, x, y, ang, len, wid, f, a, wave<.78);
+      const mx=(p.x+q.x)*.5, my=(p.y+q.y)*.5;
+      if(Math.hypot(mx-Ex,my-Ey)<Rp*1.12)continue; // do not paint wind across Earth's disk
+      const fade=Math.min(1,.42+u*2.6)*Math.min(1,(1.04-u)*2.4);
+      // Keep each filament continuous. A brighter crest travels Sun to Earth.
+      const crest=Math.pow(.5+.5*Math.sin((u-travel)*Math.PI*2*(2.2+seed*.5)+seed*5),1.35);
+      const wave=.68+.32*crest;
+      const sheath=(p.sheath||q.sheath)?1:0;
+      const rgb=windTint(f);
+      const a=cap*base*depth*(mob?1.15:.78)*wave*(.62+.38*f)*(.68+.32*th)*gust*fade/load*(exampleOn?.32:focus?.58:1)*(sheath?.62:1);
+      if(a<.025)continue;
+      ctx.strokeStyle=A(rgb[0],rgb[1],rgb[2],Math.min(.7,a));
+      ctx.lineWidth=(mob?1.05:.9)*(.7+.4*depth)*(.85+.35*th)*(sheath?1.08:1)*(.92+.18*f);
+      ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();
     }
-  }
-  windCtx.setTransform(1,0,0,1,0,0);
-  windCtx.clearRect(0,0,windBuf.width,windBuf.height);
-  windCtx.filter=mob?'blur(1.15px)':'blur(1.25px)';
-  windCtx.drawImage(windTmp,0,0);
-  windCtx.filter='none';
-  ctx.save();
-  // Light adds, so the streams glow. The cap keeps fast, dense wind from washing to white.
-  ctx.globalCompositeOperation='lighter';
-  const cap=fast0>.72&&thick0>1.15?.7:.9;
-  ctx.globalAlpha=cap;
-  ctx.drawImage(windBuf,0,0,W,H);
-  ctx.globalAlpha=1;
-  if(MD){
-    const cavity=ctx.createRadialGradient(Ex,Ey,Rp*1.02,Ex,Ey,Rp*(mob?1.7:2.0));
-    cavity.addColorStop(0,'rgba(4,7,14,.22)');
-    cavity.addColorStop(.7,'rgba(4,7,14,.06)');
-    cavity.addColorStop(1,'rgba(4,7,14,0)');
-    ctx.fillStyle=cavity;ctx.beginPath();ctx.arc(Ex,Ey,Rp*(mob?1.7:2.0),0,TAU);ctx.fill();
   }
   ctx.restore();
   if(gustLift!==drawWind.noted){drawWind.noted=gustLift;windNote()}
