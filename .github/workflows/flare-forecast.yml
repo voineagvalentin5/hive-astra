@@ -1,9 +1,12 @@
 # Flare chances today: one forecast a day, made as soon as possible after NOAA's 00:30 UTC sunspot report. GitHub starts scheduled jobs hours late and skips many,
-# so this asks every hour; a run that finds nothing new writes nothing.
+# so this asks every hour, and again whenever one of the photo jobs has finished; a run that finds nothing new writes nothing.
 name: Flare forecast
 on:
   schedule:
     - cron: "37 * * * *"
+  workflow_run:
+    workflows: ["Refresh SDO cache", "Refresh EPIC cache"]
+    types: [completed]
   workflow_dispatch: {}
 concurrency:
   group: flare-forecast
