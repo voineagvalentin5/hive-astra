@@ -25,7 +25,7 @@ export function createOrrerySun({ base, radius, reduced, panelVisible }) {
     uTex: { value: blank }, uRad: { value: 0.427 }, uCap: { value: HALF }, uConv: { value: grey },
     uOn: { value: 0 }, uGrain: { value: 0 }, uGlow: { value: new THREE.Color().setRGB(...GLOW_171, THREE.LinearSRGBColorSpace) },
     uEarth: { value: new THREE.Vector3(1, 0, 0) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uRt: { value: new THREE.Vector3(0, 0, 1) },
-    uMix: { value: 0 },
+    uMix: { value: 0 }, uTime: { value: 0 }, uCalm: { value: 0 },
   };
   const cellsGLSL = `float cells(vec2 p, float layer){ p = fract(p) * ${TILE}.0 + ${PAD}.0; return texture2D(uConv, vec2((p.x + layer * ${TILE + 2 * PAD}.0) / ${2 * (TILE + 2 * PAD)}.0, p.y / ${TILE + 2 * PAD}.0)).r; }`;
   // Same surface shading as sunstage.js. The photographed axis faces the camera, as it does in the headset.
@@ -52,19 +52,42 @@ export function createOrrerySun({ base, radius, reduced, panelVisible }) {
   const film = new THREE.Mesh(new THREE.SphereGeometry(1, 160, 80), surface);
   film.scale.setScalar(radius * 1.002); film.frustumCulled = false; film.renderOrder = 1; film.visible = false;
 
-  // Same limb skirt as sunstage.js: flames photographed off the edge, plus the gold glow.
-  const N = 256, M = 24, H = 0.75, pos = [], idx = [];
-  for (let j = 0; j <= M; j++) for (let i = 0; i <= N; i++) pos.push(i / N * Math.PI * 2, -0.012 + (H + 0.012) * Math.pow(j / M, 1.7), 0);
+  // Limb corona: the VR skirt, sampling the real off-limb loops in the AIA frame, then the Living Sun streamer shape past the photo.
+  const N = 256, M = 28, H = 1.35, pos = [], idx = [];
+  for (let j = 0; j <= M; j++) for (let i = 0; i <= N; i++) pos.push(i / N * Math.PI * 2, -0.012 + (H + 0.012) * Math.pow(j / M, 1.85), 0);
   for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) { const k = j * (N + 1) + i; idx.push(k, k + 1, k + N + 1, k + 1, k + N + 2, k + N + 1); }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setIndex(idx);
+  const NOISE = `float h3(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+    float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }`;
   const skirt = new THREE.Mesh(sg, new THREE.ShaderMaterial({
     uniforms: uni, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false,
     vertexShader: `uniform float uCap; varying float vH; varying vec2 vD; void main(){ vH = position.y; vD = vec2(cos(position.x), sin(position.x)); vec3 p = (1.0 + vH) * vec3(vD * sin(uCap), cos(uCap)); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
-    fragmentShader: `uniform sampler2D uTex; uniform float uRad, uOn, uMix; uniform vec3 uGlow; varying float vH; varying vec2 vD;
-      void main(){ if (uOn < 0.5 || uMix < 0.01) discard; float h = max(vH, 0.0), edge = 0.5 / uRad - 1.0;
-        vec3 c = max(texture2D(uTex, 0.5 + vD * (1.0 + h) * uRad).rgb - 0.035, 0.0) * uOn * 1.15 * (1.0 - smoothstep(edge * 0.55, edge * 0.97, h));
-        c += uGlow * (0.34 * exp(-h * 16.0) + 0.13 * exp(-h * 5.0)) * (1.0 - smoothstep(0.45, ${H.toFixed(2)}, h));
-        gl_FragColor = vec4(c, uMix); }`,
+    fragmentShader: `uniform sampler2D uTex; uniform float uRad, uOn, uMix, uTime, uCalm; uniform vec3 uGlow; varying float vH; varying vec2 vD; ${NOISE}
+      void main(){
+        if (uOn < 0.5 || uMix < 0.01) discard;
+        float h = max(vH, 0.0), margin = max(0.5 / uRad - 1.0, 0.02);
+        vec2 uv = 0.5 + vD * (1.0 + h) * uRad;
+        float inPhoto = step(0.012, uv.x) * step(uv.x, 0.988) * step(0.012, uv.y) * step(uv.y, 0.90);
+        vec3 film = max(texture2D(uTex, uv).rgb - 0.012, 0.0) * inPhoto;
+        float filmL = max(film.r, max(film.g, film.b));
+        float filmW = (1.0 - smoothstep(margin * 0.78, margin * 1.02, h)) * inPhoto * smoothstep(0.015, 0.08, filmL);
+        vec3 limb = texture2D(uTex, 0.5 + vD * uRad * 0.97).rgb; float limbL = max(limb.r, max(limb.g, limb.b));
+        float lat = abs(vD.y), t = uTime * (1.0 - uCalm);
+        vec2 w = vD + vec2(-vD.y, vD.x) * (vn(vec3(vD * 2.4, h * 1.3 - t * 0.015)) - 0.5) * 0.55 * h;
+        float broad = vn(vec3(w * 1.7 + 2.0, t * 0.01));
+        float strand = vn(vec3(w * 20.0, h * 2.6 - t * 0.035));
+        float hair = vn(vec3(w * 58.0, h * 3.4 - t * 0.05));
+        float filament = pow(smoothstep(0.48, 0.82, strand), 1.8) * (0.25 + 0.75 * hair);
+        float stream = smoothstep(0.42, 0.88, broad) * (1.0 - 0.3 * lat);
+        float plume = smoothstep(0.66, 0.99, lat) * pow(smoothstep(0.55, 0.88, hair), 1.5);
+        float body = stream * filament * exp(-h * mix(6.2, 2.3, stream)) * 0.7 + plume * exp(-h * 4.2) * 0.32;
+        float fade = 1.0 - smoothstep(${(H * 0.28).toFixed(2)}, ${(H * 0.9).toFixed(2)}, h);
+        float outside = smoothstep(margin * 0.45, margin * 0.95, h);
+        vec3 drawn = mix(vec3(1.0, 0.74, 0.30), vec3(0.86, 0.68, 0.36), smoothstep(0.08, 0.85, h)) * body * fade * outside * (0.2 + 1.1 * limbL);
+        float photo = inPhoto * (1.0 - smoothstep(margin * 0.82, margin * 1.04, h));
+        vec3 c = film * 1.65 * photo + drawn;
+        gl_FragColor = vec4(c, uMix);
+      }`,
   }));
   skirt.scale.setScalar(radius); skirt.frustumCulled = false; skirt.renderOrder = 2; skirt.visible = false;
 
@@ -157,9 +180,9 @@ export function createOrrerySun({ base, radius, reduced, panelVisible }) {
       film.visible = uni.uMix.value > 0.02;
       skirt.visible = film.visible;
       skirtRig.position.copy(sunPos);
-      skirtRig.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(sunPos, camPos, up));
-      // lookAt points the object's -Z at the target; the VR skirt is built with +Z toward the viewer.
-      skirtRig.rotateY(Math.PI);
+      skirtRig.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(vRt, vUp, view));
+      uni.uCalm.value = reduced() ? 1 : 0;
+      if (!reduced()) uni.uTime.value = performance.now() * 0.001;
       const allow = live && onScreen && !hidden && !document.hidden && panelVisible();
       if (!allow) pause();
       else if (!reduced()) {
