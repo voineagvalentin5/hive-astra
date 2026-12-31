@@ -65,7 +65,7 @@ function rWind(){const d=F.wind;if(!Array.isArray(d)){setUnavailable('statWind',
 function rMag(){const d=F.mag;if(!Array.isArray(d)){$('heroImf').textContent='—';$('heroImfSub').textContent='Feed unavailable';return}
   const r=d.filter(x=>x.active!==false&&Number.isFinite(x.bt)&&Number.isFinite(x.bz_gsm)).sort((a,b)=>T(b.time_tag)-T(a.time_tag))[0];
   if(!r){$('heroImf').textContent='—';return}const t=T(r.time_tag);stamps.push(t);
-  $('heroImf').textContent=`${num(r.bt,1)} / ${r.bz_gsm>0?'+':''}${num(r.bz_gsm,1)}`;$('heroImfSub').textContent=`Bt / Bz (GSM), nT${r.bz_gsm<-5?' · southward Bz favors aurora':''} · ${fmtTimeET(t)}`;
+  $('heroImf').textContent=`${num(r.bt,1)} / ${r.bz_gsm>0?'+':''}${num(r.bz_gsm,1)}`;$('heroImfSub').textContent=`Bt / Bz (GSM), nT${Number.isFinite(r.by_gsm)?` · By ${r.by_gsm>0?'+':''}${num(r.by_gsm,1)}`:''}${r.bz_gsm<-5?' · southward Bz favors aurora':''} · ${fmtTimeET(t)}`;
 }
 function rKp(){const c=$('statKp');const one=Array.isArray(F.kp1m)?F.kp1m.filter(x=>Number.isFinite(x.estimated_kp)).sort((a,b)=>T(a.time_tag)-T(b.time_tag)):[];
   const three=Array.isArray(F.kp3)?F.kp3.map(x=>({t:T(x.time_tag),v:Number(x.Kp??x.kp)})).filter(p=>p.t&&Number.isFinite(p.v)):[];

@@ -10,11 +10,37 @@ if(!stage||!cv||!hero||!M)return;
 const ctx=cv.getContext('2d');
 const RM=matchMedia('(prefers-reduced-motion: reduce)');
 const sunEl=stage.querySelector('.hero-sun'),earthEl=stage.querySelector('.hero-earth');
-const S={speed:null,dens:null,kp:null,xr:null,bz:null,bt:null,temp:null,bzHist:null};
-const EXAMPLE={bz:-7.5,speed:560,dens:7.2}; // labeled example only; never used unless the visitor asks
-let southHold=false,exampleOn=false,reconT0=0;
+const S={speed:null,dens:null,kp:null,xr:null,bz:null,by:null,bt:null,temp:null,bzHist:null,byHist:null,windHist:null,magAt:null,windAt:null};
+const EXAMPLE={bz:-7.5,by:-2.4,speed:560,dens:7.2}; // labeled southward example only
+const EXAMPLE_N={bz:6.8,by:3.6,speed:520,dens:5.4}; // labeled northward example only
+let southHold=false,northHold=false,exampleOn=false,exampleKind='south',reconT0=0,gustLift=false;
 const L1_KM=1.5e6; // L1 monitors sit about 1.5 million km sunward of Earth
+const RE_KM=6371;
 const travelMin=v=>Number.isFinite(v)&&v>0?L1_KM/v/60:null;
+// L1 to the bow shock: 1.5 million km minus the model bow-shock standoff.
+function shockTravelMin(speed,rbs){
+  if(!Number.isFinite(speed)||speed<=0)return null;
+  const stand=(Number.isFinite(rbs)?rbs:15)*RE_KM;
+  return Math.max(0,L1_KM-stand)/speed/60;
+}
+function histNear(hist,when,slack=4*60e3){
+  if(!hist||!hist.length||!Number.isFinite(when))return null;
+  let best=hist[0],bd=Math.abs(hist[0].t-when);
+  for(let i=1;i<hist.length;i++){const d=Math.abs(hist[i].t-when);if(d<bd){best=hist[i];bd=d}}
+  return bd<=slack?best:null;
+}
+function arrivalState(){
+  // Before this change, reconnection used the newest L1 Bz as soon as the page received it.
+  // The drawing now waits for the L1 sample whose travel time has reached the bow shock.
+  if(exampleOn)return {example:true,covered:true,delayMin:0,when:null,bz:exampleKind==='north'?EXAMPLE_N.bz:EXAMPLE.bz,by:exampleKind==='north'?EXAMPLE_N.by:EXAMPLE.by,speed:exampleKind==='north'?EXAMPLE_N.speed:EXAMPLE.speed,dens:exampleKind==='north'?EXAMPLE_N.dens:EXAMPLE.dens};
+  const speed=S.speed, delay=shockTravelMin(speed, MD&&MD.Rbs);
+  if(delay==null||S.magAt==null)return {example:false,covered:false,delayMin:delay,when:null,bz:null,by:null,speed,dens:S.dens};
+  const when=S.magAt-delay*60e3;
+  const mag=histNear(S.bzHist, when);
+  const bys=histNear(S.byHist, when);
+  const wind=histNear(S.windHist, S.windAt!=null?S.windAt-delay*60e3:when);
+  return {example:false,covered:!!mag,delayMin:delay,when:mag?mag.t:when,bz:mag?mag.v:null,by:bys?bys.v:null,speed:wind?wind.v:speed,dens:wind&&wind.n!=null?wind.n:S.dens};
+}
 const rnd=Math.random,TAU=Math.PI*2,D2R=Math.PI/180,cl=(v,a,b)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t,ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
 const A=(r,g,b,a)=>'rgba('+r+','+g+','+b+','+Math.max(0,a).toFixed(3)+')';
 let W=0,H=0,dpr=1,mob=false,sun={x:0,y:0,r:1},E0={x:0,y:0},Rp=40,C=1.5,Ex=0,Ey=0,l1x=0;
@@ -33,24 +59,41 @@ function pathOf(pts){const p=new Path2D();pts.forEach((q,i)=>{const s=toS(q[0],q
 /* ---- live model ---- */
 function liveBzReady(){return exampleOn||S.bz!=null}
 function bzMean(){
-  if(exampleOn)return EXAMPLE.bz;
-  const H=S.bzHist;if(H&&H.length){const last=H.slice(-8);return last.reduce((s,p)=>s+p.v,0)/last.length}
-  return S.bz;
+  if(exampleOn)return exampleKind==='north'?EXAMPLE_N.bz:EXAMPLE.bz;
+  const A=arrivalState();
+  if(!A.covered||A.bz==null)return null;
+  const H=S.bzHist;if(H&&H.length&&A.when!=null){
+    const win=H.filter(p=>Math.abs(p.t-A.when)<=8*60e3);
+    if(win.length)return win.reduce((s,p)=>s+p.v,0)/win.length;
+  }
+  return A.bz;
 }
 function southward(){
   if(!liveBzReady()){southHold=false;return false}
   const m=bzMean();if(m==null){southHold=false;return false}
-  // Display choice only: recent Bz must stay southward before the drawing opens, and must leave that band before it closes, so near-zero values do not flicker.
-  if(m<=-1.2)southHold=true;
+  // Display choice only: recent arriving Bz must stay southward before the drawing opens, and must leave that band before it closes, so near-zero values do not flicker.
+  if(m<=-1.2){southHold=true;northHold=false}
   else if(m>=-0.3)southHold=false;
   return southHold;
 }
-function driveBz(){return exampleOn?EXAMPLE.bz:S.bz}
-function driveSpeed(){return exampleOn?EXAMPLE.speed:(S.speed??400)}
+function northward(){
+  if(!liveBzReady()||southward()){northHold=false;return false}
+  const m=bzMean();if(m==null){northHold=false;return false}
+  // Northward hold uses the same quiet band: open at or above +1.2 nT, close at or below +0.3 nT.
+  if(m>=1.2){northHold=true;southHold=false}
+  else if(m<=0.3)northHold=false;
+  return northHold;
+}
+function driveBz(){const A=arrivalState();return A.bz}
+function driveBy(){const A=arrivalState();return A.by}
+function driveSpeed(){const A=arrivalState();return A.speed??S.speed??400}
+function byTilt(){const by=driveBy();return by==null?0:cl(by/10,-1,1)}
 // Southward motional electric field used here: E = v_sw * max(0, -Bz), in km/s·nT.
 // Kan and Lee, 1979, Geophys. Res. Lett. 6, 577, doi:10.1029/GL006i007p00577, relate the reconnection electric field to magnetospheric energy coupling.
 // This page uses the southward product above. It does not apply a published storm threshold.
-function couplingER(){const bz=driveBz();if(bz==null&&!exampleOn)return 0;return Math.max(0,driveSpeed())*Math.max(0,-(driveBz()??0))}
+function couplingER(){const bz=driveBz();if(bz==null)return 0;return Math.max(0,driveSpeed())*Math.max(0,-bz)}
+// Northward pace uses speed times northward Bz. Dungey 1963 placed northward reconnection poleward of the cusps.
+function couplingNorth(){const bz=driveBz();if(bz==null)return 0;return Math.max(0,driveSpeed())*Math.max(0,bz)}
 function buildModel(){
   const live=S.speed!=null&&S.dens!=null;
   const bz=S.bz!=null?S.bz:0;
@@ -199,20 +242,134 @@ function drawAurora(t){
 }
 const puff=document.createElement('canvas');puff.width=puff.height=64;
 (function(){const g=puff.getContext('2d'),grd=g.createRadialGradient(32,32,1,32,32,30);grd.addColorStop(0,'rgba(255,255,245,.95)');grd.addColorStop(.28,'rgba(255,220,140,.55)');grd.addColorStop(.62,'rgba(242,169,0,.18)');grd.addColorStop(1,'rgba(200,118,0,0)');g.fillStyle=grd;g.fillRect(0,0,64,64)})();
+function smoothstep(a,b,x){const t=cl((x-a)/Math.max(b-a,1e-6),0,1);return t*t*(3-2*t)}
+function windAtX(x){
+  const live=S.speed!=null, fallback={speed:live?S.speed:400,dens:S.dens??4,measured:false};
+  if(!live)return fallback;
+  if(x<l1x-4)return {speed:S.speed,dens:S.dens??4,measured:false};
+  const earth=E0.x-Rp, span=Math.max(earth-l1x,1), f=cl((x-l1x)/span,0,1);
+  const delay=(travelMin(S.speed)||40)*60e3, when=(S.windAt||Date.now())-f*delay, hit=histNear(S.windHist, when, 8*60e3);
+  if(!hit)return {speed:S.speed,dens:S.dens??4,measured:true};
+  if(Math.abs((hit.v-S.speed)/Math.max(S.speed,1))>.015||Math.abs(((hit.n??S.dens??4)-(S.dens??4))/Math.max(S.dens??4,.4))>.04)gustLift=true;
+  return {speed:hit.v,dens:hit.n??S.dens??4,measured:true};
+}
+function windTint(fast){
+  return [Math.round(214+30*fast), Math.round(128+86*fast), Math.round(28+92*fast)];
+}
+function makeMote(rgb){
+  const c=document.createElement('canvas');c.width=48;c.height=48;
+  const g=c.getContext('2d'), grd=g.createRadialGradient(24,24,1,24,24,22);
+  grd.addColorStop(0,'rgba('+rgb[0]+','+rgb[1]+','+rgb[2]+',.95)');
+  grd.addColorStop(.35,'rgba('+rgb[0]+','+rgb[1]+','+rgb[2]+',.38)');
+  grd.addColorStop(1,'rgba('+rgb[0]+','+rgb[1]+','+rgb[2]+',0)');
+  g.fillStyle=grd;g.beginPath();g.arc(24,24,22,0,TAU);g.fill();
+  // Slight grain so the haze is not a flat wash.
+  for(let i=0;i<18;i++){g.fillStyle='rgba(255,244,220,'+(0.04+rnd()*.08)+')';g.fillRect(8+rnd()*32,8+rnd()*32,1.2,1.2)}
+  return c;
+}
+const MOTES=[makeMote([214,128,28]),makeMote([232,176,64]),makeMote([244,214,140])];
+function moteSprite(fast){return fast<.34?MOTES[0]:fast<.7?MOTES[1]:MOTES[2]}
+function hazePoint(u, lane, wob, o){
+  // Flow leaves the Sun and spreads. It does not funnel into Earth's nose.
+  const x0=sun.x+sun.r*.62, x1=W+48, x=lerp(x0,x1,u);
+  const fan=lane*2-1;
+  const spread=lerp(sun.r*.5, H*(mob?.62:.56), Math.pow(u,.68));
+  let y=E0.y+fan*spread+wob;
+  o.sheath=0;o.slow=1;
+  if(MD){
+    const nose=MD.bsNoseS[0]+(Ex-E0.x);
+    const bs=MD.hBS?MD.hBS[Math.round(cl(x-(Ex-E0.x),0,W-1))]||0:0;
+    const mp=MD.hMP?MD.hMP[Math.round(cl(x-(Ex-E0.x),0,W-1))]||0:0;
+    const pile=smoothstep(nose-Rp*1.8, nose+Rp*.4, x)*(1-smoothstep(nose+Rp*1.6, nose+Rp*4.2, x));
+    if(bs>0 && Math.abs(y-Ey)<bs*1.15){o.sheath=Math.max(o.sheath, pile||.35); o.slow=1-.28*o.sheath}
+    if(mp>0){
+      const side=fan>=0?1:-1;
+      const room=mp+Rp*(.55+1.05*Math.abs(fan))+H*.03;
+      const gap=Math.abs(y-Ey);
+      const bend=smoothstep(nose-Rp*.4, E0.x+Rp*2.2, x);
+      if(gap<room && bend>0){
+        y=Ey+side*lerp(gap, room, bend);
+        o.sheath=Math.max(o.sheath, bend*.8);
+      }
+    }
+    const dx=x-Ex, dy=y-Ey;
+    if(Math.hypot(dx,dy)<Rp*1.2){
+      const side=fan>=0?1:-1;
+      y=Ey+side*Math.sqrt(Math.max(0,(Rp*1.2)*(Rp*1.2)-dx*dx));
+    }
+  }
+  o.x=x;o.y=y;return o;
+}
 function drawWind(dt){
-  const v=S.speed,live=v!=null,sp=live?cl(v,200,1000):400,act=Math.floor(P.length*cl(.5+(S.dens??4)/20,.5,1));
-  const rate=(sp/400)/(mob?4.6:7)*dt/1000,ds=(sp/400)*(mob?.045:.036)+.01;
-  const buckets=[[[],[],[],[]],[[],[],[],[]]],o={},o2={},base=live?1:.35;
-  for(let i=0;i<act;i++){const p=P[i];
-    if(!RM.matches){swPos(p,p.s,o);p.s+=rate*p.k*(o.sheath?.5:1);if(p.s>=1)spawn(p,false)}
-    const s=p.s;swPos(p,s,o);const a=Math.min(1,s/.06)*Math.min(1,(1-s)/.08)*p.w*base*(.8+.4*hl(0));if(a<=.02)continue;
-    swPos(p,Math.max(0,s-ds*(o.sheath?.5:1)),o2);
-    let jx=0,jy=0;if(o.sheath&&!RM.matches){jx=Math.sin(T*.02+p.j)*1.2;jy=Math.cos(T*.017+p.j)*1.2}
-    const hot=o.sheath?1:0,al=Math.min(1,a*(1+Math.min(1,o.defl/(Rp*2))));
-    buckets[hot][Math.min(3,Math.floor(al*4))].push(o2.x,o2.y,o.x+jx,o.y+jy)}
-  ctx.lineCap='round';ctx.lineWidth=mob?1.4:1.7;
-  for(let h=0;h<2;h++)for(let b=0;b<4;b++){const a=buckets[h][b];if(!a.length)continue;ctx.strokeStyle=h?A(255,240,210,(b+1)/4.4):A(255,208,105,(b+1.1)/4.4);ctx.beginPath();for(let k=0;k<a.length;k+=4){ctx.moveTo(a[k],a[k+1]);ctx.lineTo(a[k+2],a[k+3])}ctx.stroke()}
-  ctx.lineCap='butt';
+  const live=S.speed!=null, baseSp=live?cl(S.speed,200,1000):400, dens0=S.dens??4;
+  const fast0=cl((baseSp-280)/520,0,1), thick0=cl(dens0/12,.28,1.6);
+  const n=Math.round((mob?340:500)*(.82+.32*Math.min(thick0,1.4))*(live?1:.75));
+  const o={}, clock=RM.matches?0:T/1000;
+  const cap=fast0>.75&&thick0>1.2?.55:.78;
+  gustLift=false;
+  ctx.save();
+  ctx.globalCompositeOperation='lighter';
+  // Soft cloud under the motes, so the haze stays visible on a phone.
+  const clouds=mob?64:88;
+  for(let i=0;i<clouds;i++){
+    const lane=(i+.5)/clouds;
+    const u=RM.matches?((i*.17)%1):((clock*(.03+.06*fast0)+i*.11)%1);
+    hazePoint(u, lane, Math.sin(i+clock*.1)*H*.02, o);
+    const loc=windAtX(o.x), f=cl((loc.speed-280)/520,0,1);
+    const rgb=windTint(f);
+    const size=(mob?40:46)*(.86+.18*thick0)*(1+o.sheath*.35);
+    ctx.globalAlpha=Math.min(.38, cap*(live?.3:.14)*(1+o.sheath*.65));
+    ctx.drawImage(moteSprite(f), o.x-size/2, o.y-size/2, size, size);
+  }
+  for(let i=0;i<n;i++){
+    const lane=((i*0.6180339887)%1);
+    const wob=Math.sin(i*1.7+clock*.15)*H*.018;
+    const pace=(.035+.09*fast0)*(.75+.4*((i*3)%5)/4);
+    let u=RM.matches?((i*0.37)%1):((clock*pace+i*.173)%1);
+    hazePoint(u, lane, wob, o);
+    const loc=windAtX(o.x);
+    const f=cl((loc.speed-280)/520,0,1), th=cl(loc.dens/12,.25,1.6);
+    const lift=loc.measured?cl(1+1.8*((loc.speed-baseSp)/Math.max(baseSp,1))+.6*((loc.dens-dens0)/Math.max(dens0,.4)),.75,1.35):1;
+    const fade=Math.min(1,u*5)*Math.min(1,(1.05-u)*2.2);
+    const pile=1+o.sheath*.85;
+    const a=cap*(live?.78:.4)*(.58+.42*f)*(.64+.36*th)*lift*fade*pile*(exampleOn?.55:1);
+    if(a<.03)continue;
+    const rgb=windTint(f);
+    const size=(mob?14:13)*(.88+.28*th)*(.94+.16*f)*(1+o.sheath*.4);
+    ctx.globalAlpha=Math.min(.88, Math.max(a, (live?.28:.12)*fade));
+    if(f>.55 && !RM.matches){
+      const back=Math.max(0,u-(.012+.02*f));
+      const p={}; hazePoint(back, lane, wob, p);
+      ctx.strokeStyle=A(rgb[0],rgb[1],rgb[2],Math.min(.28,a*.7));
+      ctx.lineWidth=Math.max(1,size*.18);
+      ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(o.x,o.y);ctx.stroke();
+    }
+    ctx.drawImage(moteSprite(f), o.x-size/2, o.y-size/2, size, size);
+  }
+  // Fine grain so the cloud stays textured without becoming threads.
+  const grains=mob?90:140;
+  for(let i=0;i<grains;i++){
+    const lane=((i*0.7548776662)%1);
+    const u=RM.matches?((i*.23)%1):((clock*(.04+.07*fast0)+i*.19)%1);
+    hazePoint(u, lane, Math.sin(i*2.1+clock*.2)*H*.012, o);
+    const loc=windAtX(o.x), f=cl((loc.speed-280)/520,0,1);
+    const rgb=windTint(f);
+    ctx.globalAlpha=Math.min(.34, cap*(live?.22:.12)*(1+o.sheath*.6));
+    ctx.fillStyle=A(rgb[0],rgb[1],rgb[2],1);
+    ctx.fillRect(o.x, o.y, 1.3, 1.3);
+  }
+  ctx.restore();
+  if(gustLift!==drawWind.noted){drawWind.noted=gustLift;windNote()}
+}
+function windNote(){
+  const el=document.getElementById('heroWindNote');if(!el)return;
+  const A=arrivalState();
+  const when=A.when?new Date(A.when).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'UTC'})+' UTC':'';
+  const delay=A.delayMin!=null?Math.round(A.delayMin)+' minutes':'an unknown time';
+  const arrive=A.example?'The example is not a live arrival.':A.covered?`Wind measured at L1 at ${when} is now reaching the bow shock, about ${delay} after that measurement.`:`The delayed L1 sample now reaching the bow shock is not in the loaded history, so the reconnection drawing stays quiet.`;
+  const lift=gustLift?' Rises and dips are drawn stronger than the raw change, so a gust can be seen moving.':'';
+  if(S.speed==null){el.textContent='The solar-wind feed is unavailable, so this scene shows a typical haze and is labeled as not live. '+arrive;return}
+  el.textContent=`${arrive} From the L1 marker to Earth, each part of the haze uses the measured speed and density for that place and time.${lift} Wind between the Sun and L1 is not measured in this feed, so that stretch is a smooth illustration. The haze is an illustration, not a photograph of the plasma.`;
 }
 function mpZ(X){const a=MD.mpN;for(let i=1;i<a.length;i++){if((a[i-1][0]-X)*(a[i][0]-X)<=0){const k=(X-a[i-1][0])/((a[i][0]-a[i-1][0])||1);return lerp(a[i-1][1],a[i][1],k)}}return a[a.length-1][1]}
 function curve(pts,col,w){
@@ -234,6 +391,7 @@ function drawIMF(t){
   if(!liveBzReady()&&!exampleOn)return;
   const bz=driveBz();if(bz==null)return;
   const sp=cl(driveSpeed(),200,1000),period=(mob?9:13)*400/sp,n=mob?4:6,up=bz>=0,south=southward();
+  const tilt=byTilt();
   ctx.lineWidth=1.1;
   for(let i=0;i<n;i++){
     const ph=((RM.matches?.5:t/1000/period)+i/n)%1;
@@ -242,7 +400,7 @@ function drawIMF(t){
     const xi=Math.round(x-(Ex-E0.x)); const h=MD&&xi>=0&&xi<=W?MD.hMP[xi]:0;
     const fade=Math.min(1,ph*6)*Math.min(1,(1-ph)*6)*(.2+.8*hl(0)+.25*hl(3));
     ctx.strokeStyle=A(255,211,107,.28*fade); ctx.beginPath();
-    for(let k=0;k<=40;k++){const y0=lerp(-10,H+10,k/40),dy=y0-Ey;let y=y0,xx=x;if(h>0){const g=1/(1+(dy/(1.6*h))**2);y=Ey+Math.sign(dy||1)*Math.sqrt(dy*dy+h*h*g);xx=x-(h*g*.25)}k?ctx.lineTo(xx,y):ctx.moveTo(xx,y)}
+    for(let k=0;k<=40;k++){const y0=lerp(-10,H+10,k/40),dy=y0-Ey;let y=y0,xx=x;if(h>0){const g=1/(1+(dy/(1.6*h))**2);y=Ey+Math.sign(dy||1)*Math.sqrt(dy*dy+h*h*g);xx=x-(h*g*.25)}y+=tilt*10*(k/40-.5);k?ctx.lineTo(xx,y):ctx.moveTo(xx,y)}
     ctx.stroke();
     if(fade>.2){ctx.fillStyle=A(255,211,107,.6*fade);for(const yy of[H*.12,H*.88]){ctx.beginPath();if(up){ctx.moveTo(x-4,yy+3);ctx.lineTo(x,yy-3);ctx.lineTo(x+4,yy+3)}else{ctx.moveTo(x-4,yy-3);ctx.lineTo(x,yy+3);ctx.lineTo(x+4,yy-3)}ctx.fill()}}
   }
@@ -328,7 +486,8 @@ function drawDungey(t){
       const u=ease(ph/.14);
       strokeModel(keepOutside(daysideClosed(r0,psi),1.05),A(186,226,255,.96),lw);
       const x=lerp(r0+5.4,r0+.12,u);
-      strokeModel(quadPts([x,2.7],[Math.min(x,r0+.02),0],[x,-2.7],18),A(255,220,120,1),lw+.85);
+      const tilt=byTilt()*1.7;
+      strokeModel(quadPts([x,2.7+tilt],[Math.min(x,r0+.02),tilt*.35],[x,-2.7+tilt],18),A(255,220,120,1),lw+.85);
       softGlow(nx,ny,glow*(.28+.62*u)*(focus?1:.82),[255,211,107]);
       continue;
     }
@@ -336,7 +495,7 @@ function drawDungey(t){
       const u=ease((ph-.14)/.18);
       for(const hemi of[1,-1]){
         const pole=polePoint(hemi,psi);
-        const tip=[lerp(r0,pole[0],u),lerp(0,pole[1],u)];
+        const tip=[lerp(r0,pole[0],u),lerp(0,pole[1],u)+byTilt()*hemi*.9];
         strokeModel(openLine(hemi,tip,u,psi),A(186,226,255,.96),lw);
         const join=keepOutside(quadPts([r0+1.55,hemi*2.35],[lerp(r0+.4,tip[0],.4),hemi*Math.max(1.7,Math.abs(tip[1])*.72)],outsidePt(tip,1.35),16),1.2);
         strokeModel(join,A(255,211,107,.98),lw+.12);
@@ -348,7 +507,7 @@ function drawDungey(t){
       const e=(ph-.32)/.32;
       for(const hemi of[1,-1]){
         const pole=polePoint(hemi,psi);
-        const tip=[lerp(pole[0],Xx,e),lerp(pole[1],hemi*lobe,e)];
+        const tip=[lerp(pole[0],Xx,e),lerp(pole[1],hemi*lobe,e)+byTilt()*hemi*.85];
         strokeModel(tailLine(hemi,tip,psi,false),A(242,169,0,.9+.08*hl(3)),lw);
       }
       continue;
@@ -356,7 +515,7 @@ function drawDungey(t){
     if(ph<.80){
       const e=ease((ph-.64)/.16);
       for(const hemi of[1,-1]){
-        const tip=[Xx,hemi*lerp(lobe,.04,e)];
+        const tip=[Xx,hemi*lerp(lobe,.04,e)+byTilt()*hemi*.35*(1-e)];
         strokeModel(tailLine(hemi,tip,psi,true),A(242,169,0,.92+.08*hl(4)),lw);
       }
       if(e>.2)softGlow(screenX(Xx,0),screenY(Xx,0),glow*(.25+.75*e),[165,210,255]);
@@ -370,6 +529,62 @@ function drawDungey(t){
     softGlow(screenX(plasm,0),screenY(plasm,0),.5*glow*(1-e*.25),[242,169,0]);
     if(ph>.80&&!injected[k]){injected[k]=1;inject(12,true);pulse=Math.min(1,pulse+.45)}
     if(ph<.80)injected[k]=0;
+  }
+}
+function lobePeriod(){
+  const bz=Math.max(0,driveBz()??0), sp=cl(driveSpeed(),250,900);
+  return cl(18/((Math.max(bz,.4)/5)*(sp/400)),9,24); // faster when speed times northward Bz is stronger; shortened for viewing
+}
+function lobeSite(hemi){
+  // High latitude, tailward of the cusp. The magnetopause flank is too tall for this compressed frame,
+  // so the meeting is placed poleward of the cusp and kept inside the canvas. The place is an illustration.
+  const X=-4.1;
+  const cusp=M.foot(72,1,hemi,MD.psi);
+  let Z=hemi*(Math.abs(cusp[1])+2.35+byTilt()*hemi*.22);
+  const margin=mob?34:28;
+  for(let n=0;n<18;n++){
+    const y=screenY(X,Z);
+    if(y>margin&&y<H-margin&&screenX(X,Z)>18&&screenX(X,Z)<W-18)break;
+    Z*=.92;
+  }
+  return [X,Z];
+}
+function lobeOpenLine(hemi, tip, psi){
+  const foot=outsidePt(M.foot(80,-1,hemi,psi),1.06);
+  const over=polePoint(hemi,psi);
+  // Bow the line tailward so it leaves the polar cap and meets the site behind the cusp, instead of climbing the terminator.
+  const crest=outsidePt([Math.min(over[0], tip[0])-.35, hemi*Math.max(Math.abs(over[1])+1.15, Math.abs(tip[1])*.78)], 1.7);
+  const shoulder=outsidePt([lerp(crest[0], tip[0], .55), hemi*Math.max(Math.abs(tip[1])*.92, 2.4)], 1.45);
+  return keepOutside(chainPts(quadPts(foot, over, crest, 14), quadPts(crest, shoulder, tip, 12)), 1.12);
+}
+function drawLobes(t){
+  // Northward IMF: Dungey 1963, lobe reconnection poleward and tailward of the cusps. Dayside stays closed.
+  if(!MD||!northward())return;
+  const psi=MD.psi, focus=exampleOn||step===3, glow=cl(.34+couplingNorth()/5200,.34,1);
+  const lw=(mob?2.2:1.75)+hl(3)+(focus?.35:0);
+  const period=lobePeriod();
+  const ph=RM.matches?.42:((reconClock(t)/1000)/period)%1;
+  strokeModel(keepOutside(daysideClosed(MD.r0,psi),1.05),A(186,226,255,.94),lw);
+  for(const hemi of[1,-1]){
+    const site=lobeSite(hemi);
+    const cusp=outsidePt(M.foot(74,1,hemi,psi),1.08);
+    if(ph<.34){
+      const u=ease(ph/.34);
+      strokeModel(lobeOpenLine(hemi, site, psi), A(186,226,255,.94), lw);
+      // Short draped IMF segment, local to the site so the log scale does not throw a bar across the frame.
+      const start=[lerp(site[0]+4.6, site[0]+.15, u), site[1]+hemi*lerp(1.7,.06,u)];
+      strokeModel(quadPts(start, [site[0]+1.6, site[1]+hemi*.7], site, 18), A(255,220,120,.96), lw+.4);
+      softGlow(screenX(site[0], site[1]), screenY(site[0], site[1]), glow*(.28+.72*u)*(focus?1:.82), [255,211,107]);
+    }else if(ph<.7){
+      const u=ease((ph-.34)/.36);
+      // Gentle sunward convection of the newly joined line, toward the cusp. The pace is shortened for viewing.
+      const end=[lerp(site[0], cusp[0], u*.72), lerp(site[1], cusp[1], u*.72)];
+      strokeModel(lobeOpenLine(hemi, end, psi), A(255,211,107,.94), lw);
+      softGlow(screenX(end[0], end[1]), screenY(end[0], end[1]), glow*(.55-.2*u), [255,211,107]);
+    }else{
+      const u=ease((ph-.7)/.3);
+      strokeModel(lobeOpenLine(hemi, site, psi), A(186,226,255,.7*(1-u*.45)), lw*.9);
+    }
   }
 }
 const injected=[0,0,0];
@@ -404,6 +619,7 @@ function labels(){
   lab('L1 · WIND SENSORS',l1x,H-14,[255,211,107],.7);
   ctx.textAlign='left';ctx.fillStyle=A(236,232,223,.55);ctx.fillText('NOT TO SCALE · EARTH ENLARGED, DISTANCES COMPRESSED',14,20);
   if(southward()){const s=toS(MD.r0,0);lab(exampleOn?'EXAMPLE RECONNECTION':'DAYSIDE RECONNECTION',s[0]+ox,s[1]+oy-Rp*1.1-8,[255,211,107],.55+.4*hl(3))}
+  if(northward()){lab(exampleOn?'EXAMPLE LOBE RECONNECTION':'LOBE RECONNECTION',E0.x+ox+Rp*1.6,E0.y+oy-Rp*2.4,[255,211,107],.55+.4*hl(3))}
   ctx.letterSpacing='0px';
 }
 function frame(now){
@@ -421,8 +637,10 @@ function render(t,dt){
   earthEl.style.transform='translate('+(px*4).toFixed(1)+'px,'+(py*2.5).toFixed(1)+'px)';sunEl.style.transform='translate('+(-px*3).toFixed(1)+'px,'+(-py*2).toFixed(1)+'px)';
   ctx.globalCompositeOperation='source-over';drawStars(t);
   ctx.globalCompositeOperation='lighter';drawSun(t);
-  ctx.save();ctx.translate(Ex-E0.x,Ey-E0.y);drawBoundaries(t);drawField(t);drawBelts(t);ctx.restore();
-  drawIMF(t);drawWind(dt);drawDungey(t);
+  ctx.save();ctx.translate(Ex-E0.x,Ey-E0.y);drawBoundaries(t);ctx.restore();
+  drawWind(dt);
+  ctx.save();ctx.translate(Ex-E0.x,Ey-E0.y);drawField(t);drawBelts(t);ctx.restore();
+  drawIMF(t);drawDungey(t);drawLobes(t);
   ctx.globalCompositeOperation='source-over';shade();ctx.globalCompositeOperation='lighter';
   drawAurora(t);drawGyro(dt,t);
   ctx.globalCompositeOperation='source-over';drawAxes();drawL1();labels();
@@ -439,39 +657,50 @@ function stepText(k){
    case 1:return MD&&MD.live?'The wind slows suddenly at the bow shock, about '+fmt(MD.Rbs,1)+' Earth radii out (model estimate).':'The wind slows suddenly at the bow shock, well ahead of Earth.';
    case 2:return MD&&MD.live?'Earth’s field holds its ground at the magnetopause, about '+fmt(MD.r0,1)+' Earth radii toward the Sun (Shue 1998 model, from live density, speed and Bz).':'Earth’s field holds its ground at the magnetopause.';
    case 3:return reconStepText();
-   case 4:return southward()?'The wind stretches Earth’s field into a long magnetotail. In this illustration, open lines pinch and reconnect there, a closed line snaps back toward Earth, and a plasmoid heads down the tail. Tail reconnection is not measured by this feed, and the timing is shortened for viewing.':'The wind stretches Earth’s field into a long magnetotail. With Bz not southward, the drawing keeps Earth’s dayside lines closed.';
+   case 4:return southward()?'The wind stretches Earth’s field into a long magnetotail. In this illustration, open lines pinch and reconnect there, a closed line snaps back toward Earth, and a plasmoid heads down the tail. Tail reconnection is not measured by this feed, and the timing is shortened for viewing.':northward()?'With northward Bz the dayside stays closed. In this illustration, lobe reconnection happens poleward of the cusps, and the joined lines drift gently sunward. The place and timing are not measured here.':'The wind stretches Earth’s field into a long magnetotail. Near zero Bz the drawing stays in the quiet draped state.';
    case 5:return 'Charged particles spiral along field lines into the auroral ovals. The Van Allen belts hold trapped particles closer in.'+(kp!=null?' Kp now: '+fmt(kp,2)+'.':'');
   }
 }
 function reconStepText(){
+  if(exampleOn&&exampleKind==='north')return 'EXAMPLE · NOT LIVE. This shows northward lobe reconnection: the dayside stays closed, draped field meets Earth’s lobe field poleward of the cusps, and the joined lines drift gently sunward. Bz in the example is not the live reading. Dungey 1963 described this northward case.';
   if(exampleOn)return 'EXAMPLE · NOT LIVE. This shows southward reconnection: dayside lines break and join, open lines sweep over the poles, then the tail snaps a closed line back toward Earth. Bz in the example is not the live reading.';
   if(S.bz==null)return 'The direction of the Sun’s field (Bz) is unavailable right now, so no live reconnection is shown.';
-  const m=bzMean(), shown=m==null?S.bz:m;
-  if(southward())return 'Measured Bz is southward ('+(shown>0?'+':'')+fmt(shown,1)+' nT). In this illustration the Sun’s field meets Earth’s on the dayside, the lines break and join, and the open lines peel back over the poles. The place and shape of the break are a model drawing, not a measurement. The pace follows speed times southward Bz, the southward part of the solar-wind electric field. Kan and Lee 1979 relate that reconnection field to energy coupling. No storm threshold is applied.';
-  if(S.bz<0)return 'Live Bz is only slightly southward right now ('+fmt(S.bz,1)+' nT), so the drawing keeps Earth’s field closed until the recent field stays southward. You can show a labeled example.';
-  return 'Live Bz is not southward right now ('+(S.bz>0?'+':'')+fmt(S.bz,1)+' nT), so the drawing keeps Earth’s field closed and the wind slides around the shield. You can show a labeled example.';
+  const A=arrivalState();
+  if(!A.covered)return 'The L1 reading now reaching the bow shock is not in the loaded history, so no delayed reconnection state is shown. You can show a labeled example.';
+  const m=bzMean(), shown=m==null?A.bz:m;
+  const by=driveBy(), byTxt=by==null?'':' By is '+(by>0?'+':'')+fmt(by,1)+' nT. This is a 2D side view, so By is shown only as a tilt of the reconnection line and a small skew of the open-line sweep.';
+  const when=A.when?new Date(A.when).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'UTC'})+' UTC':'';
+  const delay=' This uses the L1 field measured at '+when+', now reaching the bow shock after about '+Math.round(A.delayMin)+' minutes.';
+  if(southward())return 'Arriving Bz is southward ('+(shown>0?'+':'')+fmt(shown,1)+' nT). In this illustration the Sun’s field meets Earth’s on the dayside, the lines break and join, and the open lines peel back over the poles. The place and shape of the break are a model drawing, not a measurement. The pace follows speed times southward Bz. Kan and Lee 1979 relate that reconnection field to energy coupling. No storm threshold is applied.'+byTxt+delay;
+  if(northward())return 'Arriving Bz is northward ('+(shown>0?'+':'')+fmt(shown,1)+' nT). The dayside stays closed. In this illustration, draped IMF meets Earth’s lobe field poleward of the cusps, in both hemispheres, and the joined lines drift gently sunward. Dungey 1963 described reconnection at high latitude for northward IMF. The pace follows speed times northward Bz. The place and timing are a drawing, not a measurement.'+byTxt+delay;
+  return 'Arriving Bz is near zero ('+(shown>0?'+':'')+fmt(shown,1)+' nT), so the drawing stays in the quiet draped state. You can show a labeled southward or northward example.'+delay;
 }
 function syncExampleButton(){
   const host=document.getElementById('heroSteps');if(!host)return;
   let btn=document.getElementById('heroExample');
-  const need=step===3&&!exampleOn&&!southward();
-  if(!need){if(btn)btn.hidden=true;return}
-  if(!btn){btn=document.createElement('button');btn.type='button';btn.id='heroExample';btn.textContent='Show example';btn.addEventListener('click',()=>setExample(true));host.parentElement.appendChild(btn)}
-  btn.hidden=false;btn.textContent=S.bz==null?'Show example':'Show example';
+  let northBtn=document.getElementById('heroExampleNorth');
+  const needSouth=step===3&&!exampleOn&&!southward();
+  const needNorth=step===3&&!exampleOn&&!northward();
+  if(!btn){btn=document.createElement('button');btn.type='button';btn.id='heroExample';btn.addEventListener('click',()=>setExample(true,'south'));host.parentElement.appendChild(btn)}
+  if(!northBtn){northBtn=document.createElement('button');northBtn.type='button';northBtn.id='heroExampleNorth';northBtn.addEventListener('click',()=>setExample(true,'north'));host.parentElement.appendChild(northBtn)}
+  btn.hidden=!needSouth;btn.textContent='Show southward example';
+  northBtn.hidden=!needNorth;northBtn.textContent='Show northward example';
 }
 function reconPhaseName(ph){
+  if(exampleOn&&exampleKind==='north')return ph<.28?'Lobe lines meet':ph<.62?'Joined lines drift sunward':'Lobe site fades';
   return ph<.14?'Dayside lines meet':ph<.32?'Lines break and join':ph<.64?'Open lines sweep over the poles':ph<.80?'Tail lines pinch':'Closed line snaps back';
 }
 function syncExampleBanner(){
   const el=document.getElementById('heroExampleBanner');if(!el)return;
   if(!exampleOn){el.hidden=true;return}
   el.hidden=false;
-  el.textContent='EXAMPLE · NOT LIVE · '+reconPhaseName(reconPhase(performance.now()));
+  const ph=exampleOn&&exampleKind==='north'?(RM.matches?.4:((reconClock(performance.now())/1000)/lobePeriod())%1):reconPhase(performance.now());
+  el.textContent='EXAMPLE · NOT LIVE · '+reconPhaseName(ph);
 }
-function setExample(on){
-  exampleOn=!!on;userStep=true;step=3;
-  if(exampleOn){southHold=true;reconT0=performance.now()}
-  else southHold=false;
+function setExample(on, kind){
+  exampleOn=!!on;exampleKind=kind==='north'?'north':'south';userStep=true;step=3;
+  if(exampleOn){southHold=exampleKind==='south';northHold=exampleKind==='north';reconT0=performance.now()}
+  else{southHold=false;northHold=false}
   if(W){MD=buildModel();screenGeometry()}
   setStep(3,true);
   const p=document.getElementById('heroStepText');if(p&&exampleOn)p.textContent=reconStepText();
@@ -484,7 +713,7 @@ function setExample(on){
   syncExampleBanner();
   if(RM.matches&&W)render(performance.now(),16);else kick();
 }
-function setStep(k,user){step=k;stepAt=performance.now();if(user)userStep=true;if(k!==3&&exampleOn){exampleOn=false;southHold=false;const stop=document.getElementById('heroExampleStop');if(stop)stop.hidden=true}const host=document.getElementById('heroSteps');if(!host)return;host.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===k)));const on=host.querySelector('button[aria-pressed="true"]');if(on&&on.scrollIntoView)on.scrollIntoView({inline:'nearest',block:'nearest'});const p=document.getElementById('heroStepText');if(p){p.textContent=stepText(k);p.setAttribute('aria-live',user?'polite':'off')}syncExampleButton();if(RM.matches&&W)render(performance.now(),16)}
+function setStep(k,user){step=k;stepAt=performance.now();if(user)userStep=true;if(k!==3&&exampleOn){exampleOn=false;southHold=false;northHold=false;const stop=document.getElementById('heroExampleStop');if(stop)stop.hidden=true}const host=document.getElementById('heroSteps');if(!host)return;host.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===k)));const on=host.querySelector('button[aria-pressed="true"]');if(on&&on.scrollIntoView)on.scrollIntoView({inline:'nearest',block:'nearest'});const p=document.getElementById('heroStepText');if(p){p.textContent=stepText(k);p.setAttribute('aria-live',user?'polite':'off')}syncExampleButton();if(RM.matches&&W)render(performance.now(),16)}
 (function buildSteps(){const host=document.getElementById('heroSteps');if(!host)return;host.innerHTML=STEPS.map((s,i)=>'<button type="button" aria-pressed="'+(i===0)+'" data-k="'+i+'"><b>'+(i+1)+'</b> '+s+'</button>').join('');host.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>setStep(+b.dataset.k,true)))})();
 
 function kick(){if(!raf&&visible()){if(RM.matches){if(W||layout())render(performance.now(),16)}else raf=requestAnimationFrame(frame)}}
@@ -495,8 +724,8 @@ document.addEventListener('visibilitychange',kick);let sc=0;addEventListener('sc
 RM.addEventListener?.('change',()=>{if(RM.matches){px=py=tpx=tpy=0}kick()});
 hero.addEventListener('pointermove',e=>{if(RM.matches)return;const r=hero.getBoundingClientRect();tpx=((e.clientX-r.left)/r.width-.5)*2;tpy=((e.clientY-r.top)/r.height-.5)*2});
 hero.addEventListener('pointerleave',()=>{tpx=tpy=0});
-window.HiveHero={state:S,travelMin,couplingER,southward,setExample,get example(){return exampleOn},get phase(){return reconPhase(performance.now())},get model(){return MD?{live:MD.live,r0:MD.r0,alpha:MD.alpha,Dp:MD.Dp,Rbs:MD.Rbs,bowApprox:MD.bsApprox,mach:MD.Mach,psiDeg:MD.psi/D2R,decDeg:MD.dec/D2R,south:southward(),example:exampleOn,bz:S.bz,at:MD.at.toISOString(),lines:MD.lines.length}:null},
-  update(o){Object.assign(S,o);if(!exampleOn)southward();if(W){MD=buildModel();screenGeometry();gyro=gyro.filter(g=>g.kind==='belt')}setStep(step,userStep);if(RM.matches&&W)render(performance.now(),16);else kick()}};
+window.HiveHero={state:S,travelMin,shockTravelMin,arrivalState,couplingER,couplingNorth,southward,northward,setExample,get example(){return exampleOn},get exampleKind(){return exampleOn?exampleKind:null},get phase(){return reconPhase(performance.now())},get model(){return MD?{live:MD.live,r0:MD.r0,alpha:MD.alpha,Dp:MD.Dp,Rbs:MD.Rbs,bowApprox:MD.bsApprox,mach:MD.Mach,psiDeg:MD.psi/D2R,decDeg:MD.dec/D2R,south:southward(),north:northward(),example:exampleOn,bz:S.bz,by:S.by,at:MD.at.toISOString(),lines:MD.lines.length}:null},
+  update(o){Object.assign(S,o);if(!exampleOn){southward();northward()}if(W){MD=buildModel();screenGeometry();gyro=gyro.filter(g=>g.kind==='belt')}setStep(step,userStep);windNote();if(RM.matches&&W)render(performance.now(),16);else kick()}};
 setStep(0,false);
-if(layout())kick();
+if(layout()){windNote();kick()}
 })();
