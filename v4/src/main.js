@@ -383,7 +383,7 @@ function boot() {
       const dist = camPos.distanceTo(sunWorld); const px = (RAD.sun * s) / Math.max(dist, 0.001) * (H / (2 * Math.tan(camera.fov * Math.PI / 360)));
       living.update({ earth: e, up, right: du.uDiskRt.value, camPos, sunPos: sunWorld, onScreen: dist > RAD.sun * s * 0.2, px, observatoryMix: sunDisk.mix, hidden: mode !== 'orrery' });
       const filmed = living.state.ready && living.state.mode !== 'shader' && sunDisk.mix < 0.5;
-      sunGlow.material.opacity = filmed ? 0.04 : 0.4; sunGlare.material.opacity = filmed ? 0.12 : 0.9; }
+      sunGlow.material.opacity = filmed ? 0.0 : 0.4; sunGlare.material.opacity = filmed ? 0.0 : 0.9; }
     for (const id of [...PLANETS, 'moon']) {
       const b = bodies[id], c = b.group.getWorldPosition(new THREE.Vector3()), u = b.mat.uniforms;
       u.uCenter.value.copy(c); u.uCamPos.value.copy(camPos); u.uSunPos.value.copy(sunWorld); if (u.uRadius) u.uRadius.value = b.mesh.scale.x * s;

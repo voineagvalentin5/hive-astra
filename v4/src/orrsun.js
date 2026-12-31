@@ -52,41 +52,65 @@ export function createOrrerySun({ base, radius, reduced, panelVisible }) {
   const film = new THREE.Mesh(new THREE.SphereGeometry(1, 160, 80), surface);
   film.scale.setScalar(radius * 1.002); film.frustumCulled = false; film.renderOrder = 1; film.visible = false;
 
-  // Limb corona: the VR skirt, sampling the real off-limb loops in the AIA frame, then the Living Sun streamer shape past the photo.
-  const N = 256, M = 28, H = 1.35, pos = [], idx = [];
-  for (let j = 0; j <= M; j++) for (let i = 0; i <= N; i++) pos.push(i / N * Math.PI * 2, -0.012 + (H + 0.012) * Math.pow(j / M, 1.85), 0);
+  // Limb corona: AIA off-limb loops near the photo, then helmet streamers and polar plumes that fade with a long power-law falloff.
+  const N = 288, M = 36, H = 2.55, pos = [], idx = [];
+  for (let j = 0; j <= M; j++) for (let i = 0; i <= N; i++) pos.push(i / N * Math.PI * 2, -0.02 + (H + 0.02) * Math.pow(j / M, 1.35), 0);
   for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) { const k = j * (N + 1) + i; idx.push(k, k + 1, k + N + 1, k + 1, k + N + 2, k + N + 1); }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setIndex(idx);
   const NOISE = `float h3(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-    float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }`;
+    float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+    float angDiff(float a, float b){ float d = a - b; return atan(sin(d), cos(d)); }`;
   const skirt = new THREE.Mesh(sg, new THREE.ShaderMaterial({
     uniforms: uni, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false,
     vertexShader: `uniform float uCap; varying float vH; varying vec2 vD; void main(){ vH = position.y; vD = vec2(cos(position.x), sin(position.x)); vec3 p = (1.0 + vH) * vec3(vD * sin(uCap), cos(uCap)); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
     fragmentShader: `uniform sampler2D uTex; uniform float uRad, uOn, uMix, uTime, uCalm; uniform vec3 uGlow; varying float vH; varying vec2 vD; ${NOISE}
       void main(){
         if (uOn < 0.5 || uMix < 0.01) discard;
-        float h = max(vH, 0.0), margin = max(0.5 / uRad - 1.0, 0.02);
-        vec2 uv = 0.5 + vD * (1.0 + h) * uRad;
-        float inPhoto = step(0.012, uv.x) * step(uv.x, 0.988) * step(0.012, uv.y) * step(uv.y, 0.90);
-        vec3 film = max(texture2D(uTex, uv).rgb - 0.012, 0.0) * inPhoto;
+        float h = max(vH, 0.0), rad = 1.0 + h, lat = abs(vD.y), t = uTime * (1.0 - uCalm);
+        float ang = atan(vD.y, vD.x);
+        vec2 uv = 0.5 + vD * rad * uRad;
+        float uvFade = smoothstep(0.0, 0.055, uv.x) * smoothstep(1.0, 0.945, uv.x) * smoothstep(0.0, 0.055, uv.y) * smoothstep(0.94, 0.875, uv.y);
+        vec3 film = max(texture2D(uTex, clamp(uv, 0.0, 1.0)).rgb - 0.008, 0.0) * uvFade;
         float filmL = max(film.r, max(film.g, film.b));
-        float filmW = (1.0 - smoothstep(margin * 0.78, margin * 1.02, h)) * inPhoto * smoothstep(0.015, 0.08, filmL);
         vec3 limb = texture2D(uTex, 0.5 + vD * uRad * 0.97).rgb; float limbL = max(limb.r, max(limb.g, limb.b));
-        float lat = abs(vD.y), t = uTime * (1.0 - uCalm);
-        vec2 w = vD + vec2(-vD.y, vD.x) * (vn(vec3(vD * 2.4, h * 1.3 - t * 0.015)) - 0.5) * 0.55 * h;
-        float broad = vn(vec3(w * 1.7 + 2.0, t * 0.01));
-        float strand = vn(vec3(w * 20.0, h * 2.6 - t * 0.035));
-        float hair = vn(vec3(w * 58.0, h * 3.4 - t * 0.05));
-        float filament = pow(smoothstep(0.48, 0.82, strand), 1.8) * (0.25 + 0.75 * hair);
-        float stream = smoothstep(0.42, 0.88, broad) * (1.0 - 0.3 * lat);
-        float plume = smoothstep(0.66, 0.99, lat) * pow(smoothstep(0.55, 0.88, hair), 1.5);
-        float body = stream * filament * exp(-h * mix(6.2, 2.3, stream)) * 0.7 + plume * exp(-h * 4.2) * 0.32;
-        float fade = 1.0 - smoothstep(${(H * 0.28).toFixed(2)}, ${(H * 0.9).toFixed(2)}, h);
-        float outside = smoothstep(margin * 0.45, margin * 0.95, h);
-        vec3 drawn = mix(vec3(1.0, 0.74, 0.30), vec3(0.86, 0.68, 0.36), smoothstep(0.08, 0.85, h)) * body * fade * outside * (0.2 + 1.1 * limbL);
-        float photo = inPhoto * (1.0 - smoothstep(margin * 0.82, margin * 1.04, h));
-        vec3 c = film * 1.65 * photo + drawn;
-        gl_FragColor = vec4(c, uMix);
+        float margin = max(0.5 / max(uRad, 0.05) - 1.0, 0.04);
+        float bend = (vn(vec3(ang * 1.2, 0.2, 1.4)) - 0.5) * 0.16 * smoothstep(0.0, 1.3, h);
+        float aang = ang + bend;
+        float haze = vn(vec3(aang * 2.4, h * 0.35 - t * 0.008, 0.4));
+        float strands = 0.52 + 0.48 * vn(vec3(aang * 7.5, h * 0.55 - t * 0.012, 1.5));
+        float hairs = 0.64 + 0.36 * vn(vec3(aang * 18.0, h * 0.8 - t * 0.016, 2.2));
+        float helmets = 0.0;
+        for (int i = 0; i < 5; i++) {
+          float fi = float(i);
+          float ang0 = 0.28 + fi * 1.2566 + 0.38 * sin(fi * 2.7 + 0.4);
+          float len = 1.15 + 1.05 * (0.5 + 0.5 * sin(fi * 1.9 + 0.8));
+          float baseW = 0.30 + 0.10 * (0.5 + 0.5 * cos(fi * 1.6 + 0.2));
+          float eq = 1.0 - 0.62 * abs(sin(ang0));
+          float d = angDiff(aang, ang0);
+          float w = baseW * mix(1.2, 0.38, smoothstep(0.06, len * 0.9, h));
+          float lobe = exp(-0.5 * d * d / max(w * w, 1e-4));
+          float reach = exp(-h / max(len * 0.95, 0.35));
+          float bulb = 1.0 + 0.4 * exp(-pow((h - 0.16) / 0.2, 2.0));
+          helmets += lobe * reach * bulb * eq;
+        }
+        helmets *= strands * hairs;
+        float pole = smoothstep(0.52, 0.9, lat);
+        float plumeHair = 0.35 + 0.65 * vn(vec3(aang * 16.0, h * 0.85 - t * 0.012, 2.6));
+        float plumes = pole * plumeHair * exp(-h * 0.78) * (0.45 + 0.55 * haze);
+        float diffuse = 0.07 * pow(rad, -2.55) * (0.82 + 0.18 * haze);
+        float inner = 0.1 * exp(-h * 7.2) * (0.55 + 0.45 * limbL);
+        float body = helmets * 2.15 * pow(rad, -0.92) + plumes * 0.85 + diffuse + inner;
+        float photo = uvFade * smoothstep(0.006, 0.045, filmL) * (1.0 - smoothstep(margin * 0.12, margin * 1.35, h));
+        float edge = 1.0 - smoothstep(${(H * 0.84).toFixed(2)}, ${(H * 0.998).toFixed(2)}, h);
+        vec3 gold = mix(vec3(1.0, 0.82, 0.40), vec3(0.80, 0.58, 0.28), smoothstep(0.1, 1.8, h));
+        vec3 drawn = gold * body * (0.7 + 0.45 * limbL);
+        vec3 c = mix(drawn, film * 1.35 + drawn * 0.32, photo);
+        c *= edge;
+        c += (h3(vec3(gl_FragCoord.xy, 1.0)) - 0.5) * 0.0035 * edge;
+        float lum = max(c.r, max(c.g, c.b));
+        float a = uMix * smoothstep(0.0, 0.01, lum);
+        if (a < 0.0025) discard;
+        gl_FragColor = vec4(max(c, 0.0), a);
       }`,
   }));
   skirt.scale.setScalar(radius); skirt.frustumCulled = false; skirt.renderOrder = 2; skirt.visible = false;
