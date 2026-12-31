@@ -28,7 +28,7 @@ const fetchJson = async (url, ms = 6500) => { const c = new AbortController(), t
 
 export function createSunObservatory({ sunDisk, app, viewFromEarth }) {
   const el = document.createElement('section'); el.className = 'v4-sun'; el.setAttribute('aria-label', 'Sun observatory');
-  const S = { filter: 'HMIIC', cmp: false, other: '0304', pos: 50, proj: true, shown: false, man: null, manState: 'idle', wind: null, flux: null, swState: 'idle', swAt: 0 };
+  const S = { filter: 'HMIIC', cmp: false, other: '0304', pos: 50, proj: false, shown: false, man: null, manState: 'idle', wind: null, flux: null, swState: 'idle', swAt: 0 };
   let timer = 0, built = false; const q = (s) => el.querySelector(s);
   const srcFor = (code) => { const m = S.man && S.man.filters && S.man.filters[code]; const fresh = !!(m && Date.now() - Date.parse(m.obs) < MAX_AGE); return { cached: fresh ? 'data/sdo/' + m.file : null, obs: fresh ? m.obs : null, radius: m && m.radius, live: LIVE(code) }; };
   function loadInto(img, code, tok, cb) {
@@ -44,7 +44,7 @@ export function createSunObservatory({ sunDisk, app, viewFromEarth }) {
       <div class="v4s-chips" role="tablist" aria-label="Sun filters">${FILTERS.map((f) => `<button type="button" class="v4s-chip" role="tab" data-f="${f.code}" aria-selected="false" title="${esc(f.name)}"><i style="background:${f.sw}"></i>${esc(f.tag)}</button>`).join('')}</div>
       <div class="v4s-info" aria-live="polite"><h3 data-name></h3><p class="v4s-kid" data-kid></p><dl class="v4-d-grid"><div><dt>Light</dt><dd data-wl></dd></div><div><dt>Temperature</dt><dd data-temp></dd></div><div><dt>Shows</dt><dd data-shows></dd></div><div><dt>Image taken</dt><dd data-when></dd></div></dl></div>
       <div class="v4s-tools"><button type="button" class="v4s-tg" data-cmp aria-pressed="false">Compare two filters</button><label class="v4s-vs" hidden>with <select data-other aria-label="Second filter">${FILTERS.map((f) => `<option value="${f.code}">${esc(f.name)}</option>`).join('')}</select></label>
-        <button type="button" class="v4s-tg" data-proj aria-pressed="true">Show on the 3D Sun</button><button type="button" class="v4s-tg" data-earthview>View from Earth</button><button type="button" class="v4s-tg" data-lock aria-pressed="true">Keep the photo in view</button></div>
+        <button type="button" class="v4s-tg" data-proj aria-pressed="false">Show on the 3D Sun</button><button type="button" class="v4s-tg" data-earthview>View from Earth</button><button type="button" class="v4s-tg" data-lock aria-pressed="true">Keep the photo in view</button></div>
       <p class="v4-d-note v4s-projnote" data-projnote></p>
       <div class="v4-d-sec">Solar activity <small>NASA DONKI · NOAA SWPC</small></div>
       <dl class="v4-d-grid" data-data></dl>
@@ -82,8 +82,8 @@ export function createSunObservatory({ sunDisk, app, viewFromEarth }) {
   }
   function apply3D() {
     const note = q('[data-projnote]'), s = srcFor(S.filter);
-    if (!S.proj) { sunDisk.setOn(false); note.textContent = '3D projection is off. The 3D Sun uses its normal drawn surface.'; return; }
-    if (!s.cached) { sunDisk.setOn(false); note.textContent = 'The 3D Sun keeps its normal drawn surface: no fresh cached copy of this filter is available to project (the live NASA image cannot be used as a texture).'; return; }
+    if (!S.proj) { sunDisk.setOn(false); note.textContent = '3D projection is off. The 3D Sun keeps the gold AIA 171 Å footage.'; return; }
+    if (!s.cached) { sunDisk.setOn(false); note.textContent = 'The 3D Sun keeps the gold AIA 171 Å footage: no fresh cached copy of this filter is available to project (the live NASA image cannot be used as a texture).'; return; }
     const visible = S.filter === 'HMIIC';
     sunDisk.load(s.cached, s.radius || 0.39, (ok) => { sunDisk.grain(visible); sunDisk.setOn(ok && S.proj && S.shown); note.textContent = ok ? `The 3D Sun now shows the live ${BYCODE[S.filter].name} image from ${fmtWhen(s.obs).split(' (')[0]}, projected onto the side facing Earth (SDO cannot see the far side, so that side keeps the drawn surface). The view is held on the photographed side; turn off “Keep the photo in view” to look all the way around. A real image placed on a model, not a simulation.${visible ? ' The fine grain is drawn on top by Hive Astra; the shading and any sunspots come from the photo.' : ''}` : 'The 3D Sun keeps its normal drawn surface: the image could not be loaded as a texture.'; });
   }

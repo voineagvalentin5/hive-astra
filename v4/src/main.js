@@ -8,6 +8,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { A, PLANETS, DISP, helio, geoMoon, orientation, orbitPath, horizon, altAzToVec, skyMatrix, loadStars, M_EQJ_SCENE } from './ephem.js';
 import { ATMO, makeAtmoShell, makeEarthMaterial, makePlanetMaterial, makeRingMaterial, makeSunMaterial, makeStarMaterial, makeMilkyWayMaterial, makeSkyMaterial } from './shaders.js';
 import { createSunStage } from './sunstage.js'; import { setupXR } from './xr.js';
+import { createOrrerySun } from './orrsun.js';
 import { setupImmersive } from './immersive.js';
 
 const P = new URLSearchParams(location.search);
@@ -76,6 +77,9 @@ function boot() {
   sunGlow.scale.setScalar(RAD.sun * 10); root.add(sunGlow);
   const sunGlare = new THREE.Sprite(new THREE.SpriteMaterial({ map: coronaTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.9 }));
   sunGlare.scale.setScalar(RAD.sun * 9); root.add(sunGlare);
+  // Default 3D Sun: the VR "Above the Sun" 171 Å footage, mapped onto the Earth-facing side. The drawn shader stays underneath as the far side and the fallback.
+  const living = createOrrerySun({ base: BASE, radius: RAD.sun, reduced: () => !!state.lowMotion, panelVisible: () => visible && state.activeTab === 'explore' && !document.hidden });
+  root.add(living.group); scene.add(living.skirtRig);
 
   // Planets + Moon
   const bodies = {};
@@ -375,7 +379,9 @@ function boot() {
     root.updateMatrixWorld(true); sunWorld.setFromMatrixPosition(root.matrixWorld); const camPos = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld); const s = root.scale.x;
     sunMat.uniforms.uCamPos.value.copy(camPos);
     { const du = sunMat.uniforms, e = du.uDiskE.value, up = du.uDiskUp.value; bodies.earth.group.getWorldPosition(e).sub(sunWorld).normalize();
-      up.set(0, 1, 0).applyQuaternion(sun.getWorldQuaternion(tmpQ2)); up.addScaledVector(e, -up.dot(e)).normalize(); du.uDiskRt.value.crossVectors(up, e); }
+      up.set(0, 1, 0).applyQuaternion(sun.getWorldQuaternion(tmpQ2)); up.addScaledVector(e, -up.dot(e)).normalize(); du.uDiskRt.value.crossVectors(up, e);
+      const dist = camPos.distanceTo(sunWorld); const px = (RAD.sun * s) / Math.max(dist, 0.001) * (H / (2 * Math.tan(camera.fov * Math.PI / 360)));
+      living.update({ earth: e, up, right: du.uDiskRt.value, camPos, sunPos: sunWorld, onScreen: dist > RAD.sun * s * 0.2, px, observatoryMix: sunDisk.mix, hidden: mode !== 'orrery' }); }
     for (const id of [...PLANETS, 'moon']) {
       const b = bodies[id], c = b.group.getWorldPosition(new THREE.Vector3()), u = b.mat.uniforms;
       u.uCenter.value.copy(c); u.uCamPos.value.copy(camPos); u.uSunPos.value.copy(sunWorld); if (u.uRadius) u.uRadius.value = b.mesh.scale.x * s;
@@ -472,7 +478,7 @@ function boot() {
   function loop() {
     const tNow = performance.now(); const dt = Math.min((tNow - tPrev) / 1000, 0.1); tPrev = tNow; const t0 = performance.now(); ft.push(t0 - lastT); if (ft.length > 120) ft.shift(); lastT = t0;
     const presenting = renderer.xr.isPresenting;
-    if (!presenting && (state.activeTab !== 'explore' || !visible || document.hidden || hold)) return;
+    if (!presenting && (state.activeTab !== 'explore' || !visible || document.hidden || hold)) { living.pause(); return; }
     stepTime(dt); imm.update(dt, W, H, camera, presenting);
     const date = now();
     sunMat.uniforms.uTime.value += state.lowMotion ? 0 : dt;
@@ -517,7 +523,7 @@ function boot() {
 
   const api = {
     active: true, version: 'v4', quality: Q, get mode() { return mode; }, setMode, focus, layers, applyLayers, ensurePlates,
-    get ready() { return !!starData; }, starsReady, renderer, xr, imm, sunDisk, pickAt, projectedBodies,
+    get ready() { return !!starData; }, starsReady, renderer, xr, imm, sunDisk, livingSun: living, pickAt, projectedBodies,
     perf: () => { const s = ft.slice().sort((a, b) => a - b); return { frames, medianMs: s[s.length >> 1] || 0, p95Ms: s[Math.floor(s.length * 0.95)] || 0, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, textures: renderer.info.memory.textures }; },
     sky, bodies, camera, controls, setPlaying: (on) => { if (playing !== !!on) playBtn.click(); },
   };

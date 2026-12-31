@@ -25,6 +25,8 @@ async def run(b, name, vp, mobile, rep):
     rep['drawer'] = await pg.evaluate("document.querySelector('.v4-drawer h2')?.textContent")
     rep['chips'] = await pg.evaluate("[...document.querySelectorAll('.v4s-chip')].map(b=>b.textContent)")
     rep['info'] = await pg.evaluate("({name:document.querySelector('[data-name]')?.textContent,when:document.querySelector('[data-when]')?.textContent,temp:document.querySelector('[data-temp]')?.textContent,wl:document.querySelector('[data-wl]')?.textContent,kid:document.querySelector('[data-kid]')?.textContent,projnote:document.querySelector('[data-projnote]')?.textContent,data:[...document.querySelectorAll('[data-data] > div')].map(d=>d.innerText.replace(/\\n/g,' | '))})")
+    rep['living'] = await pg.evaluate("({mode:__astra3d.livingSun.state.mode,ready:__astra3d.livingSun.state.ready,credit:document.querySelector('[data-sun-credit]')?.textContent})")
+    await pg.click('[data-proj]'); await asyncio.sleep(1.2)
     rep['sunDisk'] = await pg.evaluate("({mix:__astra3d.sunDisk.mix,target:__astra3d.sunDisk.target,ready:__astra3d.sunDisk.ready})")
     await asyncio.sleep(1.5); await pg.screenshot(path=f'{OUT}/{name}_1_hmi_intensitygram.png')
     # every filter loads
