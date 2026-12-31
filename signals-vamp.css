@@ -47,10 +47,13 @@
 #sunEarthHero .hero-steps button b{color:var(--honey);margin-right:3px}
 #sunEarthHero .hero-steps button[aria-pressed=true]{background:rgba(242,169,0,.16);border-color:var(--honey);color:var(--g3)}
 #sunEarthHero .hero-step-text{margin:0;font-size:13px;line-height:1.5;color:#e4dfd4;min-height:39px;display:flex;align-items:center}
+#sunEarthHero .hero-example{position:absolute;left:50%;top:10px;bottom:auto;transform:translateX(-50%);z-index:4;padding:4px 10px;border-radius:99px;background:rgba(8,8,10,.88);color:#F2A900;font:800 11px Inter,sans-serif;letter-spacing:.03em;white-space:nowrap;pointer-events:none;box-shadow:0 0 0 1px rgba(242,169,0,.45)}
+#sunEarthHero .hero-example[hidden]{display:none}
+#sunEarthHero #heroExample,#sunEarthHero #heroExampleStop{margin-top:8px;min-height:44px;padding:0 14px;border:1px solid var(--honey);border-radius:99px;background:rgba(242,169,0,.14);color:#fff;font:650 12px inherit;cursor:pointer}
+#sunEarthHero #heroExample[hidden],#sunEarthHero #heroExampleStop[hidden]{display:none}
 #sunEarthHero .hero-caption{position:relative;left:auto;right:auto;bottom:auto;padding:8px 18px 12px;text-align:left;border-top:1px solid var(--ln2);background:rgba(8,8,10,.6)}
 #sunEarthHero .hero-wind-note{margin:0;padding:8px 18px 0;font-size:13px;line-height:1.5;color:#e4dfd4}
 #sunEarthHero .hero-wind-note b{color:var(--honey)}
-#sunEarthHero[data-windtest] .hero-wind-note:before{content:"TEST VALUES · ";color:var(--honey);font-weight:800;letter-spacing:.06em}
 /* gauge board */
 .gauge-board{margin-bottom:18px}
 .gb-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:12px}
@@ -127,6 +130,7 @@
  #sunEarthHero .hero-caption{font-size:12px;padding:8px 12px 12px;border-top:0;background:none}
  #sunEarthHero .hero-wind-note{padding:8px 12px 0;font-size:12.5px}
  #sunEarthHero .hero-tag{font-size:12px}#sunEarthHero .sun-tag{left:8px;bottom:8px}#sunEarthHero .earth-tag{right:8px;left:auto;bottom:auto;top:8px}
+ #sunEarthHero .hero-example{top:8px;bottom:auto;font-size:10px;max-width:calc(100% - 16px);white-space:normal;text-align:center}
  .mc-strip{grid-template-columns:1fr 1fr}.mc-live{grid-column:1/-1;padding:10px 14px;border-right:0;border-bottom:1px solid var(--ln2)}
  .mc-cell{border-bottom:1px solid var(--ln2);padding:9px 12px}.mc-cell:nth-of-type(even){border-right:0}
  .mc-cell strong{font-size:12.5px;white-space:normal}

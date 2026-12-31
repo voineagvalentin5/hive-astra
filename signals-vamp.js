@@ -185,7 +185,8 @@ function renderHero(R){
   const kp=R.kp?R.kp.v:null;
   hero.dataset.kp=kp==null?'none':kp>=7?'high':kp>=5?'storm':kp>=4?'active':'quiet';
   const hist=Array.isArray(SIG?.F?.wind)?SIG.F.wind.filter(r=>r.active!==false&&Number.isFinite(r.proton_speed)).map(r=>({t:+T(r.time_tag),v:r.proton_speed,n:r.proton_density})).filter(p=>p.t).sort((a,b)=>a.t-b.t).slice(-180):null;
-  if(window.HiveHero)window.HiveHero.update({speed:R.wind?R.wind.v:null,dens:R.den?R.den.v:null,temp:R.wind?R.wind.temp:null,kp,xr:R.xr?R.xr.v:null,bz:R.bz?R.bz.v:null,bt:R.bz&&Number.isFinite(R.bz.bt)?R.bz.bt:null,windHist:hist});
+  const bzHist=Array.isArray(SIG?.F?.mag)?SIG.F.mag.filter(r=>r.active!==false&&Number.isFinite(r.bz_gsm)).map(r=>({t:+T(r.time_tag),v:r.bz_gsm})).filter(p=>p.t).sort((a,b)=>a.t-b.t).slice(-20):null;
+  if(window.HiveHero)window.HiveHero.update({speed:R.wind?R.wind.v:null,dens:R.den?R.den.v:null,temp:R.wind?R.wind.temp:null,kp,xr:R.xr?R.xr.v:null,bz:R.bz?R.bz.v:null,bt:R.bz&&Number.isFinite(R.bz.bt)?R.bz.bt:null,windHist:hist,bzHist});
 }
 
 /* ---------- aurora-chance band ---------- */
