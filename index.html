@@ -213,7 +213,8 @@
         <div class="hero-callout c-mp"><small>MAGNETOPAUSE · MODEL</small><strong id="heroMp">—</strong><span id="heroMpSub">Shue et al. 1998, from live wind</span></div>
       </div>
       <div class="hero-howto"><div class="hero-steps" id="heroSteps" role="group" aria-label="How the magnetosphere works, step by step"></div><p class="hero-step-text" id="heroStepText" aria-live="off"></p></div>
-      <div class="hero-caption" id="heroCaption">Sun: latest NASA SDO/AIA 171 Å image (<a href="https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_0171.jpg" target="_blank" rel="noopener noreferrer">full image with capture time ↗</a>). Earth: NASA EPIC photo<span id="earthDate"></span>. The magnetosphere drawing is an <b>illustration, not to scale</b>: Earth is enlarged and distances from Earth are compressed (drawn as distance^0.62). Field lines come from a tilted-dipole model (dipole tilt calculated for the current time). The magnetopause and bow shock sit where a model puts them for the live solar wind (Shue et al. 1998; bow shock from the fast magnetosonic Mach number). These are <b>model estimates</b>, not measurements. IMF Bz is measured at L1. When Bz is southward, the drawing shows dayside and tail reconnection as an illustration: the place and shape of the break are not measured here, tail reconnection is not in this feed, and the timing is shortened for viewing. The rate follows the Kan and Lee (1979) coupling, solar-wind speed times southward Bz.</div>
+      <p class="hero-wind-note" id="heroWindNote">The glowing stream is an illustration of the solar wind. When NOAA’s L1 sensors are live, measured speed and density set the look of the stream from the L1 marker to Earth. Wind between the Sun and L1 is a smooth illustration.</p>
+      <div class="hero-caption" id="heroCaption">Sun: latest NASA SDO/AIA 171 Å image (<a href="https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_0171.jpg" target="_blank" rel="noopener noreferrer">full image with capture time ↗</a>). Earth: NASA EPIC photo<span id="earthDate"></span>. The magnetosphere drawing is an <b>illustration, not to scale</b>: Earth is enlarged and distances from Earth are compressed (drawn as distance^0.62). Field lines come from a tilted-dipole model (dipole tilt calculated for the current time). The magnetopause and bow shock sit where a model puts them for the live solar wind (Shue et al. 1998; bow shock from the fast magnetosonic Mach number). These are <b>model estimates</b>, not measurements. Wind between the Sun and L1 is not measured in this feed. IMF Bz is measured at L1. When Bz is southward, the drawing shows dayside and tail reconnection as an illustration: the place and shape of the break are not measured here, tail reconnection is not in this feed, and the timing is shortened for viewing. The rate follows the Kan and Lee (1979) coupling, solar-wind speed times southward Bz.</div>
     </div>
 
     <section class="gauge-board" id="gaugeBoard" aria-labelledby="gbTitle">
@@ -431,13 +432,13 @@
 <script src="flare-odds.js?v=16" defer></script>
 <script src="storm.js" defer></script>
 <script src="magnetosphere-model.js?v=3" defer></script>
-<script src="signals-hero.js?v=28" defer></script>
+<script src="signals-hero.js?v=29" defer></script>
 <script src="signals-vamp.js?v=6" defer></script>
 <script src="lessons.js" defer></script>
 <script src="expedition.js?v=2" defer></script>
 <script src="v4/config.js"></script>
 <script type="module">
-  // The 3D scene takes a couple of seconds to start. On the flare and solar-wind views, wait until that scene is near the screen so the footage clock can keep its frame rate.
+  // The 3D scene takes a couple of seconds to start. On the flare and solar-wind views, wait until that scene is near the screen so the footage clock and the wind can keep their frame rate.
   const boot3d=()=>import('./v4/astra3d.min.js');
   const late=/^#(flares|signals|fireworks)$/.test(location.hash);
   if(!late)boot3d();

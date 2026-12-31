@@ -263,6 +263,85 @@ function parseEvents(raw,goes){
   });
   return out.sort((a,b)=>a.t-b.t);
 }
+function stopClip(){const vid=$('.fo-clip'),bar=$('.fo-clipbar');clipOn=false;if(clipRaf){cancelAnimationFrame(clipRaf);clipRaf=0}if(clipWatch){clearInterval(clipWatch);clipWatch=0}if(vid){vid.pause();vid.hidden=true}if(bar)bar.hidden=true;$('.fo-burst').hidden=true}
+function paintClipAt(mediaTime){
+  const vid=$('.fo-clip');if(!vid||!clip)return;
+  const sample=clipSample({currentTime:mediaTime,duration:vid.duration||clip.duration},clip),t=sample.utc;
+  marks(t);clipCaption(t,sample.crossfade);paintBurst(t,{crossfade:sample.crossfade});
+}
+function presentedTime(vid){
+  const ct=vid.currentTime||0;
+  // A stalled or leftover frame callback must not freeze or rewind the clock.
+  if(shownMedia==null||!Number.isFinite(shownMedia))return ct;
+  // One video frame is several minutes of this sped-up day, so a stamp from the previous frame is already the wrong clock.
+  // A callback from before a seek can name that earlier frame. Keep the presented stamp only when it is the frame now showing.
+  if(Math.abs(shownMedia-ct)>0.55/24)return ct;
+  return shownMedia;
+}
+function hookFrames(vid){
+  if(!vid||!vid.requestVideoFrameCallback)return;
+  if(frameHooked)return;
+  frameHooked=true;
+  const gen=seekGen;
+  const step=(now,meta)=>{
+    if(gen!==seekGen)return;
+    shownMedia=meta.mediaTime;
+    if(clipOn)paintClipAt(shownMedia);
+    if(vid.requestVideoFrameCallback)vid.requestVideoFrameCallback(step);
+  };
+  vid.requestVideoFrameCallback(step);
+}
+function tickClip(){
+  if(!clipOn)return;const vid=$('.fo-clip');if(!vid)return;
+  hookFrames(vid);
+  // The caption follows the frame on screen. currentTime can name the next frame before that frame is shown.
+  paintClipAt(presentedTime(vid));
+  if(clipRaf)return;
+  const step=()=>{clipRaf=0;if(!clipOn)return;const v=$('.fo-clip');if(!v)return;paintClipAt(presentedTime(v));if(!v.paused&&!document.hidden)clipRaf=requestAnimationFrame(step)};
+  clipRaf=requestAnimationFrame(step);
+}
+function playClip(){const vid=$('.fo-clip');if(!clip||look!=='0171'||clipPaused||document.hidden||!clipNear)return;vid.play().then(()=>tickClip()).catch(()=>{})}
+function armClip(){
+  const vid=$('.fo-clip'),img=$('.fo-disk img'),bar=$('.fo-clipbar'),btn=$('.fo-pause');
+  if(!clip)return;bar.hidden=false;btn.textContent=clipPaused||RM.matches?'Play':'Pause';btn.setAttribute('aria-pressed',clipPaused||RM.matches?'false':'true');
+  if(vid.dataset.src!==clip.src){vid.dataset.src=clip.src;vid.src=clip.src;vid.poster=clip.still||'';vid.hidden=true;vid.load()}
+  const show=()=>{if(look!=='0171'||!clip)return;vid.hidden=false;vid.style.transform=`scale(${(RIM/clip.radius).toFixed(4)})`;img.style.visibility='hidden';clipOn=true;if(RM.matches||clipPaused){vid.pause();tickClip()}else playClip()};
+  vid.onseeking=()=>{shownMedia=null;seekGen++;frameHooked=false};
+  vid.onseeked=()=>{if(!clipOn)return;shownMedia=null;paintClipAt(vid.currentTime);hookFrames(vid)};
+  vid.ontimeupdate=()=>{if(clipOn)paintClipAt(presentedTime(vid))};
+  if(vid.readyState>=2)show();else{vid.onloadeddata=show;vid.oncanplay=show}
+}
+async function loadClip(){
+  const tryOne=async(base,q='')=>{const man=await read(base+'sun.json'+q);if(!man||!man.from||!man.to)throw 0;return {...man,src:base+'sun_0171.mp4'+q,still:base+'sun_0171.webp'+q}};
+  const local=await tryOne('data/sunclip/').catch(()=>null);
+  // jsDelivr caches a GitHub branch for 12 hours at the CDN. The fetch revalidates, so a browser does not keep the 7-day copy. A daily query also separates one day's URL from the next.
+  const dayKey=new Date().toISOString().slice(0,10);
+  // The footage branch is published only after this preview is merged. Asking jsDelivr before that branch exists logs a 404.
+  const published=location.hostname==='astra.codex-hive.com'||location.hostname==='voineagvalentin5.github.io';
+  const remote=published?await tryOne('https://cdn.jsdelivr.net/gh/voineagvalentin5/hive-astra@footage/data/sunclip/','?d='+dayKey).catch(()=>null):null;
+  clip=[remote,local].filter(Boolean).sort((a,b)=>+new Date(b.to)-+new Date(a.to))[0]||null;
+  if(clip&&look==='0171'&&clipNear)sun();
+}
+function parseEvents(raw,goes){
+  const out=[],seen=new Set();
+  (Array.isArray(raw)?raw:[]).forEach(x=>{
+    if(x.type!=='XRA'&&x.type!=='FLA')return;
+    const cls=x.type==='XRA'?x.particulars1:(x.particulars1==='SF'?'Hα':x.particulars1);if(!cls)return;
+    if(x.type==='XRA'&&!/^[BCMX]/.test(cls))return;
+    const t=+new Date(String(x.max_datetime||x.begin_datetime).replace(' ','T')+'Z');if(!t)return;
+    const begin=x.begin_datetime?+new Date(String(x.begin_datetime).replace(' ','T')+'Z'):t,end=x.end_datetime?+new Date(String(x.end_datetime).replace(' ','T')+'Z'):null;
+    const loc=(x.location||'').trim(),region=x.region?+x.region%10000:null,key=cls+'@'+Math.round(t/6e4);
+    if(seen.has(key)){const p=out.find(e=>e.key===key);if(p){if(!p.loc&&loc)p.loc=loc;if(!p.region&&region)p.region=region;if(begin&&(!p.begin||begin<p.begin))p.begin=begin;if(end&&(!p.end||end>p.end))p.end=end}return}
+    seen.add(key);out.push({key,cls,t,begin:begin||t,end,loc:loc||null,region});
+  });
+  (Array.isArray(goes)?goes:[]).forEach(x=>{
+    const cls=x.max_class;if(!cls||!/^[BCMX]/.test(cls))return;const t=+new Date(x.max_time);if(!t)return;
+    const begin=x.begin_time?+new Date(x.begin_time):t,end=x.end_time?+new Date(x.end_time):null;
+    const key=cls+'@'+Math.round(t/6e4);if(seen.has(key)){const p=out.find(e=>e.key===key);if(p){if(begin&&(!p.begin||begin<p.begin))p.begin=begin;if(end&&(!p.end||end>p.end))p.end=end}return}
+    seen.add(key);out.push({key,cls,t,begin:begin||t,end,loc:null,region:null});
+  });
+  return out.sort((a,b)=>a.t-b.t);
+}
 const KNOT={'':'No spots left, only a magnetic patch',Alpha:'One pole: the calmest kind',Beta:'Two opposite poles: the ordinary kind','Beta-Gamma':'Mixed-up poles: more likely to flare',Delta:'Opposite poles squeezed into one spot: the most dangerous kind'};
 function group(){
   const q=now.regions.find(r=>r.n===pick)||now.regions[0],el=$('.fo-group');$$('.fo-mark').forEach(b=>b.setAttribute('aria-pressed',q&&+b.dataset.n===q.n));$$('[data-g]').forEach(b=>b.setAttribute('aria-pressed',q&&+b.dataset.g===q.n));

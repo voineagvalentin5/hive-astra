@@ -181,9 +181,9 @@ async def main():
         await asyncio.sleep(0.8)
         wind = await pg.evaluate('''() => {
           const cv = document.getElementById('heroCanvas');
-          return {w: cv.width, live: !!(window.HiveHero && HiveHero.model)};
+          return {w: cv.width, note: document.getElementById('heroWindNote')?.textContent || '', live: !!(window.HiveHero && HiveHero.model)};
         }''')
-        ok('reduced motion still draws the wind scene', wind['w'] > 0 and wind['live'], json.dumps(wind))
+        ok('reduced motion still draws the wind scene', wind['w'] > 0 and wind['live'], wind['note'][:80])
         await c.close()
 
         # missing feeds: typical shape, labeled not live
@@ -195,10 +195,11 @@ async def main():
         miss = await pg.evaluate('''() => ({
           feeds: document.getElementById('mcFeeds')?.textContent,
           live: window.HiveHero && HiveHero.model && HiveHero.model.live,
+          note: document.getElementById('heroWindNote')?.textContent || '',
           canvas: !!document.getElementById('heroCanvas')
         })''')
         ok('missing NOAA feeds stay unavailable', miss['feeds'] and miss['feeds'].startswith('0'), json.dumps(miss))
-        ok('missing wind feed keeps the typical not-live scene', miss['live'] is False and miss['canvas'], json.dumps(miss))
+        ok('missing wind feed keeps the typical not-live scene', miss['live'] is False and 'not live' in miss['note'].lower(), miss['note'])
         missBz = await pg.evaluate('''() => {
           HiveHero.update({bz: null, bzHist: null, speed: null, dens: null});
           const steps = document.getElementById('heroSteps');
