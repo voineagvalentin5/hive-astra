@@ -49,8 +49,10 @@
 #sunEarthHero .hero-step-text{margin:0;font-size:13px;line-height:1.5;color:#e4dfd4;min-height:39px;display:flex;align-items:center}
 #sunEarthHero .hero-example{position:absolute;left:50%;top:10px;bottom:auto;transform:translateX(-50%);z-index:4;padding:4px 10px;border-radius:99px;background:rgba(8,8,10,.88);color:#F2A900;font:800 11px Inter,sans-serif;letter-spacing:.03em;white-space:nowrap;pointer-events:none;box-shadow:0 0 0 1px rgba(242,169,0,.45)}
 #sunEarthHero .hero-example[hidden]{display:none}
-#sunEarthHero #heroExample,#sunEarthHero #heroExampleStop{margin-top:8px;min-height:44px;padding:0 14px;border:1px solid var(--honey);border-radius:99px;background:rgba(242,169,0,.14);color:#fff;font:650 12px inherit;cursor:pointer}
-#sunEarthHero #heroExample[hidden],#sunEarthHero #heroExampleStop[hidden]{display:none}
+#sunEarthHero #heroExample,#sunEarthHero #heroExampleNorth,#sunEarthHero #heroExampleStop{margin-top:8px;margin-right:8px;min-height:44px;padding:0 14px;border:1px solid var(--honey);border-radius:99px;background:rgba(242,169,0,.14);color:#fff;font:650 12px inherit;cursor:pointer}
+#sunEarthHero #heroExample[hidden],#sunEarthHero #heroExampleNorth[hidden],#sunEarthHero #heroExampleStop[hidden]{display:none}
+#sunEarthHero .hero-wind-note{margin:0;padding:8px 18px 0;font-size:13px;line-height:1.5;color:#e4dfd4}
+#sunEarthHero .hero-wind-note b{color:var(--honey)}
 #sunEarthHero .hero-caption{position:relative;left:auto;right:auto;bottom:auto;padding:8px 18px 12px;text-align:left;border-top:1px solid var(--ln2);background:rgba(8,8,10,.6)}
 /* gauge board */
 .gauge-board{margin-bottom:18px}

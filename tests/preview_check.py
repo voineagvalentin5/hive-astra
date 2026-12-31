@@ -29,8 +29,27 @@ async def main():
         await pg.wait_for_function('() => !!(window.HiveHero && window.HiveHero.travelMin)', timeout=30000)
         t634 = await pg.evaluate('HiveHero.travelMin(634)')
         t400 = await pg.evaluate('HiveHero.travelMin(400)')
+        shock = await pg.evaluate('HiveHero.shockTravelMin(500, 15)')
         ok('wind travel time at 634 km/s is about 40 minutes', abs(t634 - 1.5e6 / 634 / 60) < 0.05 and 38 < t634 < 41, f'{t634:.2f} min')
         ok('slower wind takes longer to reach Earth', t400 > t634, f'400 km/s -> {t400:.1f} min')
+        t500 = await pg.evaluate('HiveHero.travelMin(500)')
+        ok('bow-shock travel time is shorter than the full L1-to-Earth time', shock < t500 and abs(shock - (1.5e6 - 15*6371) / 500 / 60) < 0.05, f'{shock:.2f} min')
+        delayed = await pg.evaluate('''() => {
+          const now = Date.now();
+          const speed = 500;
+          const delay = HiveHero.shockTravelMin(speed, HiveHero.model && HiveHero.model.Rbs);
+          const when = now - delay * 60000;
+          HiveHero.update({
+            speed, dens: 5, bz: -6.4, by: 5.2, magAt: now, windAt: now,
+            bzHist: [{t: when, v: 3.4}, {t: now, v: -6.4}],
+            byHist: [{t: when, v: -4.5}, {t: now, v: 5.2}],
+            windHist: [{t: when, v: 480, n: 4}, {t: now, v: speed, n: 5}]
+          });
+          const A = HiveHero.arrivalState();
+          return {delay, bz: A.bz, by: A.by, covered: A.covered, north: HiveHero.northward(), south: HiveHero.southward(), newest: HiveHero.state.bz};
+        }''')
+        ok('reconnection uses the delayed L1 sample, not the newest reading', delayed['covered'] and abs(delayed['bz'] - 3.4) < 0.01 and delayed['north'] and not delayed['south'] and delayed['newest'] == -6.4, json.dumps(delayed))
+        ok('the delayed sample carries By', delayed['by'] is not None and abs(delayed['by'] + 4.5) < 0.01, json.dumps(delayed))
         await c.close()
 
         # circle positions follow the clip clock
@@ -167,6 +186,32 @@ async def main():
         ok('percent labels stay inside the Sun disk on a phone', labels and not clipped, json.dumps({'n': len(labels), 'clipped': clipped}))
         await c.close()
 
+        # crowded limb labels stay inside the disk and off their circles
+        c, pg = await open_page(b, {'width': 390, 'height': 844}, mobile=True, url=BASE + 'index.html?sunlabels=crowd#flares')
+        await pg.wait_for_function('() => !!(window.HiveSunClip && window.HiveSunClip.clip)', timeout=30000)
+        await pg.wait_for_selector('.fo-mark span', timeout=20000)
+        await asyncio.sleep(1.2)
+        crowd = await pg.evaluate('''() => {
+          const disk = document.querySelector('.fo-disk').getBoundingClientRect();
+          const marks = [...document.querySelectorAll('.fo-mark')].map(el => {
+            const i = el.querySelector('i').getBoundingClientRect();
+            const s = el.querySelector('span').getBoundingClientRect();
+            const overlap = !(s.right < i.left+2 || s.left > i.right-2 || s.bottom < i.top+2 || s.top > i.bottom-2);
+            const out = s.left < disk.left-0.5 || s.right > disk.right+0.5 || s.top < disk.top-0.5 || s.bottom > disk.bottom+0.5;
+            return {text: el.querySelector('span').textContent, overlap, out};
+          });
+          const labels = [...document.querySelectorAll('.fo-mark span')].map(el => el.getBoundingClientRect());
+          let stacked = 0;
+          for (let i=0;i<labels.length;i++) for (let j=i+1;j<labels.length;j++) {
+            const a=labels[i], b=labels[j];
+            if (!(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom)) stacked++;
+          }
+          return {marks, stacked, leads: document.querySelectorAll('.fo-leads line').length, clusters: marks.filter(m => /groups/.test(m.text)).length};
+        }''')
+        ok('a crowded limb merges close groups and keeps labels inside the disk', crowd['clusters'] >= 1 and crowd['marks'] and not any(m['out'] for m in crowd['marks']), json.dumps(crowd))
+        ok('crowded labels do not sit on their circles or on each other', crowd['stacked'] == 0 and not any(m['overlap'] for m in crowd['marks']), json.dumps(crowd))
+        await c.close()
+
         # reduced motion: no autoplay, still frame
         c, pg = await open_page(b, {'width': 390, 'height': 844}, mobile=True, reduced=True, url=BASE + 'index.html#flares')
         await pg.wait_for_function('() => !!(window.HiveSunClip && window.HiveSunClip.clip)', timeout=30000)
@@ -212,35 +257,61 @@ async def main():
         c, pg = await open_page(b, {'width': 1280, 'height': 800}, url=BASE + 'index.html#signals')
         await pg.wait_for_function('() => !!(window.HiveHero && window.HiveHero.model)', timeout=30000)
         south = await pg.evaluate('''() => {
-          HiveHero.update({bz: -6.2, bzHist: [{t: Date.now(), v: -6.2}], speed: 520, dens: 6});
+          const now = Date.now(), speed = 520;
+          const delay = HiveHero.shockTravelMin(speed, HiveHero.model && HiveHero.model.Rbs);
+          const when = now - delay * 60000;
+          HiveHero.update({bz: -6.2, by: -3.1, speed, dens: 6, magAt: now, windAt: now,
+            bzHist: [{t: when, v: -6.2}, {t: now, v: 2.2}],
+            byHist: [{t: when, v: -3.1}, {t: now, v: 1}],
+            windHist: [{t: when, v: speed, n: 6}, {t: now, v: speed, n: 6}]});
           document.querySelector('#heroSteps [data-k="3"]').click();
-          return {south: HiveHero.southward(), example: HiveHero.example, text: document.getElementById('heroStepText').textContent, er: HiveHero.couplingER()};
+          return {south: HiveHero.southward(), example: HiveHero.example, text: document.getElementById('heroStepText').textContent, er: HiveHero.couplingER(), by: HiveHero.arrivalState().by};
         }''')
-        ok('southward Bz opens the reconnection drawing', south['south'] is True and south['example'] is False and 'southward' in south['text'].lower(), json.dumps(south))
+        ok('southward arriving Bz opens the reconnection drawing', south['south'] is True and south['example'] is False and 'southward' in south['text'].lower(), json.dumps(south))
         ok('coupling uses speed times southward Bz', abs(south['er'] - 520*6.2) < 1, str(south['er']))
+        ok('southward caption says By is a tilt in this 2D view', 'tilt' in south['text'].lower() and 'by' in south['text'].lower(), south['text'][:220])
         north = await pg.evaluate('''() => {
-          HiveHero.update({bz: 3.4, bzHist: [{t: Date.now(), v: 3.4}, {t: Date.now()-60000, v: 3.1}]});
+          const now = Date.now(), speed = 500;
+          const delay = HiveHero.shockTravelMin(speed, HiveHero.model && HiveHero.model.Rbs);
+          const when = now - delay * 60000;
+          HiveHero.update({bz: 3.4, by: 2.4, speed, dens: 5, magAt: now, windAt: now,
+            bzHist: [{t: when, v: 3.4}, {t: when-60000, v: 3.1}, {t: now, v: -2}],
+            byHist: [{t: when, v: 2.4}],
+            windHist: [{t: when, v: speed, n: 5}]});
           document.querySelector('#heroSteps [data-k="3"]').click();
-          const btn = document.getElementById('heroExample');
-          return {south: HiveHero.southward(), text: document.getElementById('heroStepText').textContent, offer: !!(btn && !btn.hidden)};
+          const btn = document.getElementById('heroExampleNorth');
+          return {south: HiveHero.southward(), north: HiveHero.northward(), text: document.getElementById('heroStepText').textContent, offer: !!(btn && !btn.hidden), pace: HiveHero.couplingNorth()};
         }''')
-        ok('northward Bz keeps the field closed and offers an example', north['south'] is False and north['offer'] and 'not southward' in north['text'].lower(), json.dumps(north))
+        ok('northward arriving Bz opens lobe reconnection and cites Dungey', north['north'] is True and north['south'] is False and 'dungey' in north['text'].lower() and 'northward' in north['text'].lower(), json.dumps(north))
+        ok('northward pace uses speed times northward Bz', abs(north['pace'] - 500*3.4) < 1, str(north['pace']))
         near = await pg.evaluate('''() => {
-          HiveHero.update({bz: -0.2, bzHist: [{t: Date.now(), v: -0.2}, {t: Date.now()-60000, v: 0.1}]});
-          return {south: HiveHero.southward(), text: document.getElementById('heroStepText').textContent};
+          const now = Date.now(), speed = 500;
+          const delay = HiveHero.shockTravelMin(speed, HiveHero.model && HiveHero.model.Rbs);
+          const when = now - delay * 60000;
+          HiveHero.update({bz: -0.2, by: 0.4, speed, dens: 5, magAt: now,
+            bzHist: [{t: when, v: -0.2}, {t: now, v: -4}],
+            byHist: [{t: when, v: 0.4}]});
+          return {south: HiveHero.southward(), north: HiveHero.northward(), text: document.getElementById('heroStepText').textContent};
         }''')
-        ok('near-zero Bz does not open reconnection', near['south'] is False, json.dumps(near))
+        ok('near-zero arriving Bz stays in the quiet draped state', near['south'] is False and near['north'] is False and 'quiet' in near['text'].lower(), json.dumps(near))
         example = await pg.evaluate('''() => {
+          document.querySelector('#heroSteps [data-k="3"]').click();
           document.getElementById('heroExample').click();
           const label = document.getElementById('heroStepText').textContent;
           const banner = document.getElementById('heroExampleBanner');
           const shown = banner && !banner.hidden ? banner.textContent : '';
           const on = HiveHero.example;
           document.getElementById('heroExampleStop').click();
-          const gone = !banner || banner.hidden;
-          return {on, label, shown, gone, after: HiveHero.example, live: HiveHero.state.bz, text: document.getElementById('heroStepText').textContent};
+          document.getElementById('heroExampleNorth').click();
+          const northLabel = document.getElementById('heroStepText').textContent;
+          const northBanner = document.getElementById('heroExampleBanner').textContent;
+          const northOn = HiveHero.example && HiveHero.exampleKind === 'north';
+          document.getElementById('heroExampleStop').click();
+          const gone = document.getElementById('heroExampleBanner').hidden;
+          return {on, label, shown, northOn, northLabel, northBanner, gone, after: HiveHero.example, live: HiveHero.state.bz};
         }''')
-        ok('the example is labeled not live and then returns to live Bz', example['on'] and 'EXAMPLE' in example['label'] and 'NOT LIVE' in example['label'] and 'EXAMPLE' in example['shown'] and 'NOT LIVE' in example['shown'] and example['gone'] and example['after'] is False and example['live'] == -0.2, json.dumps(example))
+        ok('the southward example is labeled not live and then returns to live Bz', example['on'] and 'EXAMPLE' in example['label'] and 'NOT LIVE' in example['label'] and 'EXAMPLE' in example['shown'] and 'NOT LIVE' in example['shown'] and example['gone'] and example['after'] is False and example['live'] == -0.2, json.dumps(example))
+        ok('the northward example is labeled not live', example['northOn'] and 'EXAMPLE' in example['northLabel'] and 'NOT LIVE' in example['northLabel'] and 'EXAMPLE' in example['northBanner'] and 'NOT LIVE' in example['northBanner'], json.dumps(example))
         await c.close()
         await b.close()
 

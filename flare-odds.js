@@ -173,16 +173,110 @@ function sun(){
   const t=+new Date(s.obs);$('.fo-cap').innerHTML=`${LOOK[look][1]} <span>NASA/SDO photo, ${et(t,{month:'short',day:'numeric'})}.</span>`;marks(t);$('.fo-flare-note').hidden=true;
 }
 function marks(t){
-  const host=$('.fo-marks'),W=host.clientWidth||400,used=[];
-  host.innerHTML=now.regions.map((q,i)=>{const xy=place(q,t);if(!xy)return'';const p=q.ours[kind],d=20+34*Math.sqrt(p),x=(.5+RIM*xy[0])*W,y=(.5-RIM*xy[1])*W,text=pct(p),w=Math.max(38,text.length*8+14),h=20;
-    // Keep the whole percent label inside the disk frame. A spot near the left limb cannot hang its label off the edge.
-    const spots=[[0,d/2+13],[0,-d/2-13],[d/2+24,0],[-d/2-24,0],[d/2+24,d/2+13],[-d/2-24,d/2+13],[d/2+24,-d/2-13],[-d/2-24,-d/2-13]];
-    const inside=([a,b])=>{const lx=x+a,ly=y+b;return lx-w/2>=3&&lx+w/2<=W-3&&ly-h/2>=3&&ly+h/2<=W-3};
-    const free=([a,b])=>!used.some(u=>Math.abs(u[0]-x-a)<w&&Math.abs(u[1]-y-b)<h);
-    let at=spots.find(s=>inside(s)&&free(s))||spots.find(inside);
-    if(!at){const a=Math.max(w/2+3-x,Math.min(W-3-w/2-x,0)),b=Math.max(h/2+3-y,Math.min(W-3-h/2-y,d/2+13));at=[a,b]}
-    used.push([x+at[0],y+at[1]]);
-    return `<button type="button" class="fo-mark" data-n="${q.n}" aria-pressed="${q.n===pick}" aria-label="Sunspot group ${q.n}: ${pct(p)} chance of ${a_(KIND[kind][0])} or bigger" style="left:${(x/W*100).toFixed(2)}%;top:${(y/W*100).toFixed(2)}%"><i style="width:${d.toFixed(0)}px;height:${d.toFixed(0)}px"></i><span style="transform:translate(-50%,-50%) translate(${at[0].toFixed(0)}px,${at[1].toFixed(0)}px)">${text}</span></button>`}).join('');
+  const host=$('.fo-marks'),W=host.clientWidth||400;
+  const crowd=new URLSearchParams(location.search).get('sunlabels')==='crowd';
+  const crowdDay=(clip&&clip.day)||now.d;
+  const regions=crowd?[
+    {n:9101,lat:-8,lon:-72,day:crowdDay,ours:[.42,.04,.002]},
+    {n:9102,lat:-4,lon:-70,day:crowdDay,ours:[.28,.02,.001]},
+    {n:9103,lat:1,lon:-68,day:crowdDay,ours:[.18,.01,.001]},
+    {n:9104,lat:6,lon:-71,day:crowdDay,ours:[.12,.008,0]},
+    {n:9105,lat:-12,lon:-66,day:crowdDay,ours:[.09,.006,0]},
+    {n:9106,lat:18,lon:12,day:crowdDay,ours:[.22,.015,.001]}
+  ]:now.regions;
+  const items=[];
+  regions.forEach(q=>{
+    const xy=place(q,t);if(!xy)return;
+    const p=q.ours[kind],d=20+34*Math.sqrt(Math.max(p,.01)),x=(.5+RIM*xy[0])*W,y=(.5-RIM*xy[1])*W;
+    items.push({q,p,d,x,y,text:pct(p)});
+  });
+  // Very close groups, and circles that would overlap, share one cluster.
+  const clusters=[];
+  const refresh=c=>{
+    c.x=c.members.reduce((s,m)=>s+m.x,0)/c.members.length;
+    c.y=c.members.reduce((s,m)=>s+m.y,0)/c.members.length;
+    c.d=Math.max(...c.members.map(m=>m.d))+Math.min(10,Math.max(0,c.members.length-1)*2);
+    c.p=Math.max(...c.members.map(m=>m.p));
+  };
+  items.forEach(it=>{
+    const hit=clusters.find(c=>c.members.some(m=>Math.hypot(m.x-it.x,m.y-it.y)<Math.max(22,(m.d+it.d)*.48)));
+    if(!hit){const c={members:[it]};refresh(c);clusters.push(c);return}
+    hit.members.push(it);refresh(hit);
+  });
+  for(let guard=0;guard<8;guard++){
+    let merged=false;
+    for(let i=0;i<clusters.length&&!merged;i++)for(let j=i+1;j<clusters.length;j++){
+      if(Math.hypot(clusters[i].x-clusters[j].x,clusters[i].y-clusters[j].y)<(clusters[i].d+clusters[j].d)/2+6){
+        clusters[i].members=clusters[i].members.concat(clusters[j].members);refresh(clusters[i]);clusters.splice(j,1);merged=true;break;
+      }
+    }
+    if(!merged)break;
+  }
+  const placed=[];
+  const labelBox=(x,y,w,h)=>({l:x-w/2,r:x+w/2,t:y-h/2,b:y+h/2});
+  const overlaps=(a,b)=>a.l<b.r+3&&a.r>b.l-3&&a.t<b.b+3&&a.b>b.t-3;
+  const inDisk=box=>{
+    const pad=6,R=W/2-4,cx=W/2,cy=W/2;
+    if(box.l<pad||box.r>W-pad||box.t<pad||box.b>W-pad)return false;
+    return [[box.l,box.t],[box.r,box.t],[box.l,box.b],[box.r,box.b]].every(([x,y])=>Math.hypot(x-cx,y-cy)<=R);
+  };
+  const hitsCircle=(box,skip)=>clusters.some(o=>{
+    if(o===skip)return false;
+    const nx=Math.max(box.l,Math.min(o.x,box.r)),ny=Math.max(box.t,Math.min(o.y,box.b));
+    return Math.hypot(nx-o.x,ny-o.y)<o.d/2+4;
+  });
+  const hitsOwn=(box,c)=>{
+    const nx=Math.max(box.l,Math.min(c.x,box.r)),ny=Math.max(box.t,Math.min(c.y,box.b));
+    return Math.hypot(nx-c.x,ny-c.y)<c.d/2+5;
+  };
+  const leads=[];
+  const html=clusters.map(c=>{
+    const many=c.members.length>1;
+    const text=many?`${c.members.length} groups · ${pct(c.p)}`:pct(c.p);
+    const w=Math.max(38,text.length*7.2+18),h=22;
+    const n=c.members[0].q.n;
+    const names=c.members.map(m=>m.q.n).join(', ');
+    const chances=c.members.map(m=>`${m.q.n} ${pct(m.p)}`).join(', ');
+    const inward=c.x<W/2?1:-1;
+    const candidates=[];
+    for(const rad of [c.d/2+18,c.d/2+32,c.d/2+48,c.d/2+66,c.d/2+86]){
+      for(const ang of [0,32,-32,58,-58,90,-90,122,-122,155,-155,180]){
+        const a=(inward>0?ang:180-ang)*Math.PI/180;
+        candidates.push([Math.cos(a)*rad,-Math.sin(a)*rad]);
+      }
+    }
+    let spot=null;
+    for(const [dx,dy] of candidates){
+      const box=labelBox(c.x+dx,c.y+dy,w,h);
+      if(!inDisk(box)||hitsOwn(box,c)||hitsCircle(box,c)||placed.some(p=>overlaps(box,p)))continue;
+      spot=[dx,dy,box];break;
+    }
+    if(!spot){
+      let best=null,bestScore=1e9;
+      for(let y=8+h/2;y<W-8-h/2;y+=8)for(let x=8+w/2;x<W-8-w/2;x+=8){
+        const box=labelBox(x,y,w,h);
+        if(!inDisk(box)||hitsOwn(box,c)||hitsCircle(box,c)||placed.some(p=>overlaps(box,p)))continue;
+        const score=Math.hypot(x-c.x,y-c.y)+(inward>0?(x<c.x?40:0):(x>c.x?40:0));
+        if(score<bestScore){bestScore=score;best=[x-c.x,y-c.y,box]}
+      }
+      spot=best;
+    }
+    if(!spot){
+      const lx=Math.max(8+w/2,Math.min(W-8-w/2,c.x+inward*(c.d/2+w/2+10)));
+      const ly=Math.max(8+h/2,Math.min(W-8-h/2,c.y+(c.y<W/2?c.d/2+16:-(c.d/2+16))));
+      spot=[lx-c.x,ly-c.y,labelBox(lx,ly,w,h)];
+    }
+    placed.push(spot[2]);
+    const dist=Math.hypot(spot[0],spot[1])||1;
+    if(dist>c.d/2+4){
+      const ux=spot[0]/dist,uy=spot[1]/dist;
+      leads.push([c.x+ux*(c.d/2+1),c.y+uy*(c.d/2+1),c.x+spot[0]-ux*(w*.28),c.y+spot[1]-uy*(h*.28)]);
+    }
+    const label=many?`Sunspot groups ${names}: highest chance ${pct(c.p)} of ${a_(KIND[kind][0])} or bigger. ${chances}`:`Sunspot group ${n}: ${pct(c.p)} chance of ${a_(KIND[kind][0])} or bigger`;
+    return `<button type="button" class="fo-mark${many?' cluster':''}" data-n="${n}" data-groups="${names}" aria-pressed="${c.members.some(m=>m.q.n===pick)}" aria-label="${label}" style="left:${(c.x/W*100).toFixed(2)}%;top:${(c.y/W*100).toFixed(2)}%"><i style="width:${c.d.toFixed(0)}px;height:${c.d.toFixed(0)}px"></i><span style="transform:translate(-50%,-50%) translate(${spot[0].toFixed(0)}px,${spot[1].toFixed(0)}px)">${text}</span></button>`;
+  }).join('');
+  const svg=leads.length?`<svg class="fo-leads" viewBox="0 0 ${W} ${W}" aria-hidden="true">${leads.map(([x1,y1,x2,y2])=>`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`).join('')}</svg>`:'';
+  host.innerHTML=svg+html;
 }
 function stopClip(){const vid=$('.fo-clip'),bar=$('.fo-clipbar');clipOn=false;if(clipRaf){cancelAnimationFrame(clipRaf);clipRaf=0}if(clipWatch){clearInterval(clipWatch);clipWatch=0}if(vid){vid.pause();vid.hidden=true}if(bar)bar.hidden=true;$('.fo-burst').hidden=true}
 function paintClipAt(mediaTime){
