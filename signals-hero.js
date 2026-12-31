@@ -358,35 +358,40 @@ function drawWind(dt){
   g.globalAlpha=1;
   const clock=RM.matches?0:T/1000;
   // Soft overlapping wisps follow each curved path. Brightness travels with the flow, so the stream reads as plasma rather than a rail.
-  const streams=Math.round((mob?12:15)*(.94+.18*Math.min(thick0,1.4)));
-  const steps=mob?26:34;
+  const streams=Math.round((mob?16:18)*(.96+.16*Math.min(thick0,1.4)));
+  const steps=mob?30:38;
   for(let i=0;i<streams;i++){
     const seed=laneSeed(i, streams);
     const pts=sampleLane(seed, steps, o);
-    const depth=.58+.42*((i*5)%7)/6;
-    const pace=(.05+.13*fast0)*(.72+.4*((i*3)%3)/2);
-    const travel=RM.matches?(i*.19):(clock*pace+i*.21);
-    const stride=mob?2:2;
+    const depth=.5+.5*((i*5)%7)/6;
+    const pace=(.05+.13*fast0)*(.62+.55*((i*5)%4)/3);
+    const travel=RM.matches?(i*.31):(clock*pace+i*.37);
+    const stride=2;
     for(let s=0;s<pts.length-1;s+=stride){
       const p=pts[s], q=pts[Math.min(pts.length-1,s+stride)];
       const u=(p.u+q.u)*.5;
       const loc=gustAt((p.x+q.x)*.5, baseSp, dens0);
       const f=cl((loc.sp-280)/520,0,1), th=cl(loc.dens/12,.28,1.55);
       const gust=cl((loc.kS+loc.kD)/2,.78,1.28);
-      const fade=Math.min(1,u*3.4)*Math.min(1,(1.05-u)*2.2);
-      const wave=.28+.72*Math.pow(.5+.5*Math.sin((u-travel)*Math.PI*2*2.4+seed*5),1.35);
-      const sheath=(p.sheath||q.sheath)?1.16:1;
+      const fade=Math.min(1,u*3.2)*Math.min(1,(1.06-u)*2.1);
+      // Keep the dim part of the stream visible, and shift each lane's crest so the bright spots do not line up as bars.
+      const wave=.58+.42*Math.pow(.5+.5*Math.sin((u-travel)*Math.PI*2*(1.7+seed*1.4)+seed*6),1.15);
+      const sheath=(p.sheath||q.sheath)?1.14:1;
       const ang=Math.atan2(q.y-p.y,q.x-p.x);
       const span=Math.hypot(q.x-p.x,q.y-p.y);
-      const len=Math.max(span*1.85,(mob?28:34)*(.85+.4*f))*sheath;
-      const wid=(mob?13:14)*(.8+.45*th)*sheath*(.86+.22*depth)*(.9+.25*wave);
-      const a=base*phone*depth*(mob?.46:.38)*(.55+.45*wave)*(.7+.3*f)*(.72+.28*th)*gust*fade/load*(exampleOn?.34:focus?.6:1);
-      paintBlob(g, (p.x+q.x)*.5, (p.y+q.y)*.5, ang, len, wid, f, a, wave<.72);
+      const len=Math.max(span*1.7,(mob?26:30)*(.9+.5*f))*sheath;
+      const wid=(mob?18:19)*(.85+.5*th)*sheath*(.86+.22*depth)*(.94+.16*wave);
+      const a=base*phone*depth*(mob?.36:.3)*(.62+.38*wave)*(.68+.32*f)*(.7+.3*th)*gust*fade/load*(exampleOn?.34:focus?.62:1);
+      const nx=-Math.sin(ang), ny=Math.cos(ang);
+      const drift=RM.matches?0:clock*.28;
+      const side=Math.sin(seed*13+u*5+drift)*(mob?2.2:3.1);
+      const x=(p.x+q.x)*.5+nx*side, y=(p.y+q.y)*.5+ny*side;
+      paintBlob(g, x, y, ang, len, wid, f, a, wave<.78);
     }
   }
   windCtx.setTransform(1,0,0,1,0,0);
   windCtx.clearRect(0,0,windBuf.width,windBuf.height);
-  windCtx.filter=mob?'blur(1.05px)':'blur(1.15px)';
+  windCtx.filter=mob?'blur(1.15px)':'blur(1.25px)';
   windCtx.drawImage(windTmp,0,0);
   windCtx.filter='none';
   ctx.save();
