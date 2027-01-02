@@ -1,77 +1,77 @@
 {
- "generated": "2027-01-01T19:46:34Z",
+ "generated": "2027-01-02T05:57:51Z",
  "source": "NASA/SDO browse images",
  "filters": {
   "HMIIC": {
    "file": "HMIIC.webp",
-   "obs": "2027-01-01T19:15:00Z",
-   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/01/20270101_191500_512_HMIIC.jpg",
+   "obs": "2027-01-02T05:15:00Z",
+   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/02/20270102_051500_512_HMIIC.jpg",
    "radius": 0.469
   },
   "HMIB": {
    "file": "HMIB.webp",
-   "obs": "2027-01-01T19:15:00Z",
-   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/01/20270101_191500_512_HMIB.jpg",
+   "obs": "2027-01-02T05:15:00Z",
+   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/02/20270102_051500_512_HMIB.jpg",
    "radius": 0.469
   },
   "1700": {
    "file": "1700.webp",
-   "obs": "2027-01-01T19:32:53Z",
-   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/01/20270101_193253_512_1700.jpg",
+   "obs": "2027-01-02T05:42:53Z",
+   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/02/20270102_054253_512_1700.jpg",
    "radius": 0.3905
   },
   "1600": {
    "file": "1600.webp",
-   "obs": "2027-01-01T19:31:27Z",
-   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/01/20270101_193127_512_1600.jpg",
+   "obs": "2027-01-02T05:51:27Z",
+   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/02/20270102_055127_512_1600.jpg",
    "radius": 0.3905
   },
   "0304": {
    "file": "0304.webp",
-   "obs": "2027-01-01T19:38:18Z",
-   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/01/20270101_193818_512_0304.jpg",
+   "obs": "2027-01-02T05:47:30Z",
+   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/02/20270102_054730_512_0304.jpg",
    "radius": 0.3905
   },
   "0171": {
    "file": "0171.webp",
-   "obs": "2027-01-01T19:36:22Z",
-   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/01/20270101_193622_512_0171.jpg",
+   "obs": "2027-01-02T05:46:34Z",
+   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/02/20270102_054634_512_0171.jpg",
    "radius": 0.3905
   },
   "0193": {
    "file": "0193.webp",
-   "obs": "2027-01-01T19:37:29Z",
-   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/01/20270101_193729_512_0193.jpg",
+   "obs": "2027-01-02T05:46:53Z",
+   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/02/20270102_054653_512_0193.jpg",
    "radius": 0.3905
   },
   "0211": {
    "file": "0211.webp",
-   "obs": "2027-01-01T19:39:35Z",
-   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/01/20270101_193935_512_0211.jpg",
+   "obs": "2027-01-02T05:47:11Z",
+   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/02/20270102_054711_512_0211.jpg",
    "radius": 0.3905
   },
   "0335": {
    "file": "0335.webp",
-   "obs": "2027-01-01T19:41:14Z",
-   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/01/20270101_194114_512_0335.jpg",
+   "obs": "2027-01-02T05:50:38Z",
+   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/02/20270102_055038_512_0335.jpg",
    "radius": 0.3905
   },
   "0094": {
    "file": "0094.webp",
-   "obs": "2027-01-01T19:34:24Z",
-   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/01/20270101_193424_512_0094.jpg",
+   "obs": "2027-01-02T05:45:00Z",
+   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/02/20270102_054500_512_0094.jpg",
    "radius": 0.3905
   },
   "0131": {
    "file": "0131.webp",
-   "obs": "2027-01-01T19:35:56Z",
-   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/01/20270101_193556_512_0131.jpg",
+   "obs": "2027-01-02T05:45:56Z",
+   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/02/20270102_054556_512_0131.jpg",
    "radius": 0.3905
   },
   "211193171": {
    "file": "211193171.webp",
-   "obs": "2027-01-01T19:27:09Z",
-   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/01/20270101_192709_512_211193171.jpg",
+   "obs": "2027-01-02T05:46:33Z",
+   "source": "https://sdo.gsfc.nasa.gov/assets/img/browse/2027/01/02/20270102_054633_512_211193171.jpg",
    "radius": 0.3905
   }
  }
